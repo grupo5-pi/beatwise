@@ -1,7 +1,44 @@
 var model = require("../models/metricaModel");
-var caracteristicas = require("../models/caracteristicas");
+var caracteristicas = require("../filtros/caracteristicas");
+var FILTROS_POR_DASHBOARD = model.FILTROS_POR_DASHBOARD;
 
 var PERIODOS = ["5anos", "10anos", "todos", "personalizado"];
+
+// Dashboards que já têm métricas implementadas (dá para criar análises).
+var DASHBOARDS = ["produtor", "gravadora", "marketing"];
+
+// Cada cargo só vê as métricas da sua dashboard; o Admin vê todas.
+// Cargos: 1 Admin, 2 Empresa (Gravadora), 3 Produtor, 4 Marketing
+var CARGO_ADMIN = 1;
+var DASHBOARD_DO_CARGO = { 2: "gravadora", 3: "produtor", 4: "marketing" };
+var TODAS_DASHBOARDS = ["produtor", "gravadora", "marketing"];
+
+// O cargo vem do banco (não do navegador), para o usuário não conseguir trocar.
+async function permissoesDe(idFuncionario) {
+    var cargo = await model.cargoDoFuncionario(idFuncionario);
+    if (cargo == null) return null;
+
+    var visiveis = cargo == CARGO_ADMIN
+        ? TODAS_DASHBOARDS.slice()
+        : (DASHBOARD_DO_CARGO[cargo] ? [DASHBOARD_DO_CARGO[cargo]] : []);
+
+    return {
+        visiveis: visiveis,
+        criaveis: visiveis.filter(function (d) { return DASHBOARDS.indexOf(d) >= 0; })
+    };
+}
+
+// Busca a análise do funcionário, mas só se ela for de uma dashboard que ele pode ver.
+async function analiseVisivel(id, idFuncionario) {
+    var permissoes = await permissoesDe(idFuncionario);
+    if (!permissoes) return null;
+
+    var linhas = await model.buscarPorId(id, idFuncionario);
+    if (linhas.length == 0) return null;
+
+    var analise = formatar(linhas[0]);
+    return permissoes.visiveis.indexOf(analise.dashboard) >= 0 ? analise : null;
+}
 
 async function generosDisponiveis() {
     var linhas = await model.listarGeneros();
@@ -33,18 +70,30 @@ function lerFiltros(body, generosValidos) {
         return generosValidos.indexOf(g) >= 0 && generos.indexOf(g) == i;
     });
 
-    var faixas = caracteristicas.normalizar(body.caracteristicas);
-    if (!faixas) {
-        return { erro: "Nas características musicais, o mínimo não pode ser maior que o máximo." };
+    var dashboard = DASHBOARDS.indexOf(body.dashboard) >= 0 ? body.dashboard : "produtor";
+
+    // Características musicais são filtros do Produtor;
+    // Gravadora e Marketing têm os seus próprios (src/filtros/filtrosGravadora.js e filtrosMarketing.js).
+    var faixas = {};
+    var extras = {};
+    if (dashboard == "produtor") {
+        faixas = caracteristicas.normalizar(body.caracteristicas);
+        if (!faixas) {
+            return { erro: "Nas características musicais, o mínimo não pode ser maior que o máximo." };
+        }
+    } else if (FILTROS_POR_DASHBOARD[dashboard]) {
+        extras = FILTROS_POR_DASHBOARD[dashboard].normalizar(body.filtrosDashboard);
     }
 
     return {
         filtros: {
+            dashboard: dashboard,
             periodo: periodo,
             anoInicio: anoInicio,
             anoFim: anoFim,
             generos: generos,
-            caracteristicas: faixas
+            caracteristicas: faixas,
+            filtrosDashboard: extras
         }
     };
 }
@@ -63,9 +112,7 @@ function lerAnalise(body, generosValidos) {
 }
 
 function paraBanco(analise) {
-    return Object.assign({}, analise, {
-        generos: analise.generos.length ? analise.generos.join(",") : null
-    });
+    return Object.assign({}, analise, { generos: analise.generos.slice() });
 }
 
 function formatar(linha) {
@@ -78,7 +125,11 @@ function formatar(linha) {
         generos: linha.generos ? linha.generos.split(",") : [],
         caracteristicas: caracteristicas.normalizar(linha.caracteristicas) || {},
         totalMusicas: linha.totalMusicas,
-        dataCriacao: linha.dataCriacao
+        dataCriacao: linha.dataCriacao,
+        dashboard: linha.dashboard || "produtor",
+        filtrosDashboard: FILTROS_POR_DASHBOARD[linha.dashboard]
+            ? FILTROS_POR_DASHBOARD[linha.dashboard].normalizar(linha.filtrosDashboard)
+            : {}
     };
 }
 
@@ -96,7 +147,11 @@ async function listar(req, res) {
     var idFuncionario = idValido(req.params.idFuncionario);
     if (!idFuncionario) return res.status(400).json({ mensagem: "Funcionário inválido." });
     try {
-        var linhas = await model.listar(idFuncionario, (req.query.busca || "").trim(), req.query.ordem);
+        var permissoes = await permissoesDe(idFuncionario);
+        if (!permissoes) return res.status(404).json({ mensagem: "Funcionário não encontrado." });
+        if (permissoes.visiveis.length == 0) return res.json([]);
+
+        var linhas = await model.listar(idFuncionario, (req.query.busca || "").trim(), req.query.ordem, permissoes.visiveis);
         res.json(linhas.map(formatar));
     } catch (erro) {
         console.log(erro);
@@ -109,9 +164,9 @@ async function buscar(req, res) {
     var idFuncionario = idValido(req.query.idFuncionario);
     if (!id || !idFuncionario) return res.status(400).json({ mensagem: "Requisição inválida." });
     try {
-        var linhas = await model.buscarPorId(id, idFuncionario);
-        if (linhas.length == 0) return res.status(404).json({ mensagem: "Análise não encontrada." });
-        res.json(formatar(linhas[0]));
+        var analise = await analiseVisivel(id, idFuncionario);
+        if (!analise) return res.status(404).json({ mensagem: "Análise não encontrada." });
+        res.json(analise);
     } catch (erro) {
         console.log(erro);
         res.status(500).json({ mensagem: "Erro ao carregar a análise." });
@@ -139,10 +194,9 @@ async function dashboard(req, res) {
     var idFuncionario = idValido(req.query.idFuncionario);
     if (!id || !idFuncionario) return res.status(400).json({ mensagem: "Requisição inválida." });
     try {
-        var linhas = await model.buscarPorId(id, idFuncionario);
-        if (linhas.length == 0) return res.status(404).json({ mensagem: "Análise não encontrada." });
+        var analise = await analiseVisivel(id, idFuncionario);
+        if (!analise) return res.status(404).json({ mensagem: "Análise não encontrada." });
 
-        var analise = formatar(linhas[0]);
         var musicas = semRepetidas(await model.listarMusicasFiltradas(analise));
 
         res.json({
@@ -177,6 +231,46 @@ function listarCaracteristicas(req, res) {
     res.json(caracteristicas.CARACTERISTICAS);
 }
 
+// Opções dos filtros próprios de cada dashboard, para o front montar os chips.
+function listarFiltrosDashboard(req, res) {
+    var opcoes = {};
+    for (var dashboard in FILTROS_POR_DASHBOARD) {
+        opcoes[dashboard] = FILTROS_POR_DASHBOARD[dashboard].OPCOES;
+    }
+    res.json(opcoes);
+}
+
+// Usado pelas dashboards: carrega a análise salva para aplicar os filtros dela.
+async function analiseParaDashboard(idAnalise, idFuncionario) {
+    var id = idValido(idAnalise);
+    var funcionario = idValido(idFuncionario);
+    if (!id || !funcionario) return null;
+    return analiseVisivel(id, funcionario);
+}
+
+// O front usa para montar a tela de Métricas conforme o cargo.
+async function permissoes(req, res) {
+    var idFuncionario = idValido(req.params.idFuncionario);
+    if (!idFuncionario) return res.status(400).json({ mensagem: "Funcionário inválido." });
+    try {
+        var resultado = await permissoesDe(idFuncionario);
+        if (!resultado) return res.status(404).json({ mensagem: "Funcionário não encontrado." });
+        res.json(resultado);
+    } catch (erro) {
+        console.log(erro);
+        res.status(500).json({ mensagem: "Erro ao carregar as permissões." });
+    }
+}
+
+// Confere se o funcionário pode criar/editar métricas da dashboard pedida.
+async function validarDashboard(idFuncionario, dashboard) {
+    var permissoes = await permissoesDe(idFuncionario);
+    if (!permissoes) return "Funcionário não encontrado.";
+    if (permissoes.criaveis.length == 0) return "As métricas da sua dashboard ainda não estão disponíveis.";
+    if (permissoes.criaveis.indexOf(dashboard) < 0) return "Você não tem permissão para criar métricas dessa dashboard.";
+    return null;
+}
+
 async function listarGeneros(req, res) {
     try {
         res.json(await model.listarGeneros());
@@ -202,6 +296,9 @@ async function cadastrar(req, res) {
     if (!idFuncionario) return res.status(400).json({ mensagem: "Funcionário inválido." });
 
     try {
+        var semPermissao = await validarDashboard(idFuncionario, req.body.dashboard);
+        if (semPermissao) return res.status(403).json({ mensagem: semPermissao });
+
         var lido = lerAnalise(req.body, await generosDisponiveis());
         if (lido.erro) return res.status(400).json({ mensagem: lido.erro });
 
@@ -220,6 +317,13 @@ async function atualizar(req, res) {
     if (!id || !idFuncionario) return res.status(400).json({ mensagem: "Requisição inválida." });
 
     try {
+        if (!(await analiseVisivel(id, idFuncionario))) {
+            return res.status(404).json({ mensagem: "Análise não encontrada." });
+        }
+
+        var semPermissao = await validarDashboard(idFuncionario, req.body.dashboard);
+        if (semPermissao) return res.status(403).json({ mensagem: semPermissao });
+
         var lido = lerAnalise(req.body, await generosDisponiveis());
         if (lido.erro) return res.status(400).json({ mensagem: lido.erro });
 
@@ -238,6 +342,10 @@ async function excluir(req, res) {
     var idFuncionario = idValido(req.query.idFuncionario);
     if (!id || !idFuncionario) return res.status(400).json({ mensagem: "Requisição inválida." });
     try {
+        if (!(await analiseVisivel(id, idFuncionario))) {
+            return res.status(404).json({ mensagem: "Análise não encontrada." });
+        }
+
         var resultado = await model.excluir(id, idFuncionario);
         if (resultado.affectedRows == 0) return res.status(404).json({ mensagem: "Análise não encontrada." });
         res.json({ ok: true });
@@ -247,4 +355,7 @@ async function excluir(req, res) {
     }
 }
 
-module.exports = { listarCaracteristicas, listarGeneros, listar, buscar, dashboard, contagem, cadastrar, atualizar, excluir };
+module.exports = {
+    listarCaracteristicas, listarFiltrosDashboard, listarGeneros, listar, buscar, dashboard,
+    contagem, cadastrar, atualizar, excluir, analiseParaDashboard, permissoes
+};
