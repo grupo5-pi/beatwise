@@ -37,10 +37,6 @@ let dadosRadar = {
 let graficoBpm;
 let graficoRadar;
 
-// Campo do Session Storage onde fica a métrica usada para filtrar a dashboard.
-// Formato (todos os campos são opcionais):
-// { "nome": "Pop anos 2010", "anoInicio": 2010, "anoFim": 2019, "generos": ["Pop", "Rock"] }
-// Para limpar o filtro: sessionStorage.removeItem('METRICA_DASHBOARD')
 const CHAVE_METRICA = 'METRICA_DASHBOARD';
 
 function lerMetricaSessao() {
@@ -105,6 +101,8 @@ function montarQueryMetrica() {
 }
 
 function carregarDashboardProdutor() {
+    Chart.defaults.font.size = 16;
+
     carregarAlertas();
     carregarKpis();
     montarGraficoBpm();
@@ -114,40 +112,38 @@ function carregarDashboardProdutor() {
 }
 
 function carregarAlertas() {
-    fetch('/dashboardProdutor/alertas').then(function (resposta) {
+    let id = sessionStorage.getItem('ID_FUNCIONARIO');
+
+    fetch('/dashboardProdutor/alertas?idFuncionario=' + encodeURIComponent(id)).then(function (resposta) {
         if (!resposta.ok) {
             throw new Error('Erro ao carregar os alertas');
         }
         return resposta.json();
     }).then(function (lista) {
         dadosAlertas = lista;
-        mostrarAlertas();
+        mostrarAlertasComX(dadosAlertas, lista_alertas);
     }).catch(function (erro) {
         console.log(erro);
         dadosAlertas = [];
-        mostrarAlertas();
+        mostrarAlertasComX(dadosAlertas, lista_alertas);
     });
 }
 
-function mostrarAlertas() {
-    lista_alertas.innerHTML = '';
+function escaparHtml(texto) {
+    return String(texto).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
 
-    for (let i = 0; i < dadosAlertas.length; i++) {
-        let tipo = dadosAlertas[i].tipo;
-        let icone = '';
+function colorirKpi(texto, tom) {
+    return escaparHtml(texto)
+        .replace(/↑↑/g, '<span class="kpi-seta positivo">↑↑</span>')
+        .replace(/↓↓/g, '<span class="kpi-seta negativo">↓↓</span>')
+        .replace(/(\d+(?:[.,]\d+)?\s?(?:bilhões|bilhão|milhões|milhão|mil|bi|mi|%|x)(?![A-Za-zÀ-ÿ]))/g,
+            '<span class="kpi-destaque ' + (tom || '') + '">$1</span>');
+}
 
-        if (tipo == 'positivo') {
-            icone = '✓';
-        } else {
-            icone = '✗';
-        }
-
-        lista_alertas.innerHTML += `
-            <div class="dash-alerta dash-alerta-${tipo}">
-                <span class="dash-alerta-icone">${icone}</span>
-                <span>${dadosAlertas[i].texto}</span>
-            </div>`;
-    }
+function preencherKpi(valorEl, textoEl, dados, tom) {
+    valorEl.innerHTML = colorirKpi(dados.valor, tom);
+    textoEl.innerHTML = colorirKpi(dados.texto, tom);
 }
 
 function carregarKpis() {
@@ -157,8 +153,7 @@ function carregarKpis() {
 }
 
 function carregarKpiFator() {
-    kpi_fator_valor.textContent = dadosKpiFator.valor;
-    kpi_fator_texto.textContent = dadosKpiFator.texto;
+    preencherKpi(kpi_fator_valor, kpi_fator_texto, dadosKpiFator, '');
 
     fetch('/dashboardProdutor/fatorDecisivo').then(function (resposta) {
         if (!resposta.ok) {
@@ -166,8 +161,8 @@ function carregarKpiFator() {
         }
         return resposta.json();
     }).then(function (dados) {
-        kpi_fator_valor.textContent = dados.valor;
-        kpi_fator_texto.textContent = dados.texto;
+        // a cor dos números segue a seta do valor: ↑↑ verde (mais), ↓↓ vermelho (menos)
+        preencherKpi(kpi_fator_valor, kpi_fator_texto, dados, dados.valor.indexOf('↓↓') >= 0 ? 'negativo' : 'positivo');
     }).catch(function (erro) {
         console.log(erro);
         kpi_fator_valor.textContent = '—';
@@ -176,8 +171,7 @@ function carregarKpiFator() {
 }
 
 function carregarKpiDuracao() {
-    kpi_duracao_ideal_valor.textContent = dadosKpiDuracaoIdeal.valor;
-    kpi_duracao_ideal_texto.textContent = dadosKpiDuracaoIdeal.texto;
+    preencherKpi(kpi_duracao_ideal_valor, kpi_duracao_ideal_texto, dadosKpiDuracaoIdeal, 'positivo');
 
     fetch('/dashboardProdutor/duracaoIdeal').then(function (resposta) {
         if (!resposta.ok) {
@@ -185,8 +179,7 @@ function carregarKpiDuracao() {
         }
         return resposta.json();
     }).then(function (dados) {
-        kpi_duracao_ideal_valor.textContent = dados.valor;
-        kpi_duracao_ideal_texto.textContent = dados.texto;
+        preencherKpi(kpi_duracao_ideal_valor, kpi_duracao_ideal_texto, dados, 'positivo');
     }).catch(function (erro) {
         console.log(erro);
         kpi_duracao_ideal_valor.textContent = '—';
@@ -195,8 +188,7 @@ function carregarKpiDuracao() {
 }
 
 function carregarKpiTotalStreams() {
-    kpi_total_streams_valor.textContent = dadosKpiTotalStreams.valor;
-    kpi_total_streams_texto.textContent = dadosKpiTotalStreams.texto;
+    preencherKpi(kpi_total_streams_valor, kpi_total_streams_texto, dadosKpiTotalStreams, '');
 
     fetch('/dashboardProdutor/streamsPorGenero' + montarQueryMetrica()).then(function (resposta) {
         if (!resposta.ok) {
@@ -204,8 +196,7 @@ function carregarKpiTotalStreams() {
         }
         return resposta.json();
     }).then(function (dados) {
-        kpi_total_streams_valor.textContent = dados.valor;
-        kpi_total_streams_texto.textContent = dados.texto;
+        preencherKpi(kpi_total_streams_valor, kpi_total_streams_texto, dados, '');
     }).catch(function (erro) {
         console.log(erro);
         kpi_total_streams_valor.textContent = '—';
@@ -221,7 +212,7 @@ let pluginTextoRetorno = {
 
         ctx.save();
         ctx.fillStyle = 'white';
-        ctx.font = '12px Arial';
+        ctx.font = '15px Arial';   // MUDOU: era 12px
         ctx.fillText('Retorno esperado', grafico.chartArea.left + 8, y - 6);
         ctx.restore();
     }
@@ -435,7 +426,7 @@ function montarGraficoRadar() {
                     angleLines: { color: corBorda },
                     pointLabels: {
                         color: 'white',
-                        font: { size: 13 }
+                        font: { size: 16 }   // MUDOU: era 13
                     }
                 }
             }

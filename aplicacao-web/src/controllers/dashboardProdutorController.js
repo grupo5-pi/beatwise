@@ -139,6 +139,11 @@ function montarAlertas(novo, antigo) {
         .map(function (v) { return { tipo: v.tipo, texto: v.texto }; });
 }
 
+function lerIdFuncionario(req) {
+    var n = parseInt(req.query.idFuncionario);
+    return !isNaN(n) && n > 0 ? n : null;
+}
+
 async function alertas(req, res) {
     try {
         await verificarAtualizacao(false);
@@ -148,21 +153,43 @@ async function alertas(req, res) {
             return res.json([]);   // só existe a carga inicial: ainda não houve atualização
         }
         var novo = normalizar(await model.ultimoSnapshot());
-        res.json(montarAlertas(novo, antigo));
+
+        var idFuncionario = lerIdFuncionario(req);
+        var preferencias = idFuncionario ? await alertaEmail.preferenciasDe(idFuncionario) : null;
+
+        if (!preferencias) {
+            return res.json(montarAlertas(novo, antigo));
+        }
+
+        var variacoes = calcularVariacoes(novo, antigo).filter(function (v) {
+            return v.percentual >= LIMITE_VARIACAO;
+        });
+        res.json(alertaEmail.alertasDaPessoa(variacoes, preferencias).map(function (v) {
+            return { tipo: v.tipo, texto: v.texto };
+        }));
     } catch (erro) {
         console.log(erro);
         res.status(500).json({ mensagem: "Erro ao carregar os alertas." });
     }
 }
 
-// MUDOU: diz se a base já foi atualizada (existem duas "fotos" em snapshotGenero). As telas de Marketing e da
-// Gravadora usam isso para só mostrar os alertas depois de uma atualização, igual à dashboard do Produtor.
 async function atualizacao(req, res) {
     try {
         await verificarAtualizacao(false);
 
         var antigo = await model.snapshotAnterior();
-        res.json({ atualizou: antigo.length > 0 });
+
+        var idFuncionario = lerIdFuncionario(req);
+        var linha = idFuncionario ? await alertaEmail.preferenciasDe(idFuncionario) : null;
+        var preferencias = linha ? {
+            aumentos: linha.aumentos == 1,
+            quedas: linha.quedas == 1,
+            visualizacoes: linha.visualizacoes == 1,
+            curtidas: linha.curtidas == 1,
+            streams: linha.streams == 1
+        } : null;
+
+        res.json({ atualizou: antigo.length > 0, preferencias: preferencias });
     } catch (erro) {
         console.log(erro);
         res.status(500).json({ mensagem: "Erro ao verificar a atualização da base." });

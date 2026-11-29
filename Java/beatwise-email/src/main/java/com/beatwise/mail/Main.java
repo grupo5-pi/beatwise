@@ -9,8 +9,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-import .java..logs.LogServidor;
-
 public class Main {
 
     public static void main(String[] args) {
@@ -73,6 +71,16 @@ public class Main {
             List<AlertaPendente> pendentes = dao.buscarAlertasPendentes();
 
             for (AlertaPendente pedido : pendentes) {
+                if (dominioIgnorado(pedido.email())) {
+                    try {
+                        dao.marcarAlertaComoEnviado(pedido.id());
+                    } catch (Exception erroAoMarcar) {
+                        log("Não foi possível marcar o alerta " + pedido.id() + ": " + erroAoMarcar.getMessage());
+                    }
+                    log("Alerta " + pedido.id() + " ignorado: " + pedido.email() + " é um e-mail de teste (sem caixa de entrada).");
+                    continue;
+                }
+
                 try {
                     servico.enviarAlerta(pedido);
                     dao.marcarAlertaComoEnviado(pedido.id());
@@ -94,6 +102,19 @@ public class Main {
         } catch (Exception erro) {
             log("Erro ao consultar a fila de alertas: " + erro.getMessage());
         }
+    }
+
+    private static boolean dominioIgnorado(String email) {
+        if (email == null) {
+            return false;
+        }
+        String dominio = email.substring(email.lastIndexOf('@') + 1).trim().toLowerCase();
+        for (String ignorado : Env.obter("DOMINIOS_IGNORADOS", "beatwise.com").split(",")) {
+            if (ignorado.trim().toLowerCase().equals(dominio)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean erroDoEndereco(Exception erro) {
