@@ -54,12 +54,8 @@
         <div class="divisao">
             <div class="formulario" id="formulario1" style="display: flex;">
                 <input type="text" id="input_razao_social" placeholder="Razão Social:" oninput="validarRazaoSocial()">
-                <input type="text" id="input_email_empresa" placeholder="Email (empresa):"
-                    oninput="validarEmailEmpresa()">
                 <input type="text" id="input_cnpj" placeholder="CNPJ:" maxlength="18"
                     oninput="mascaraCNPJ(this), validarCNPJ()">
-                <input type="text" id="input_telefone" placeholder="Telefone (empresa):" maxlength="15"
-                    oninput="mascaraTelefone(this), validarTelefone()">
                 <div id="mensagem1"></div>
                 <button onclick="continuar()">CONTINUAR</button>
             </div>

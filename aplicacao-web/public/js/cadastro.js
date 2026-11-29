@@ -1,11 +1,9 @@
 function continuar() {
-    // Valida todos os campos do passo 1 antes de deixar avançar
+    // Valida os campos do passo 1 antes de deixar avançar
     validarRazaoSocial();
-    validarEmailEmpresa();
     validarCNPJ();
-    validarTelefone();
 
-    if (validacaoRazaoSocial && validacaoEmailEmpresa && validacaoCNPJ && validacaoTelefone) {
+    if (validacaoRazaoSocial && validacaoCNPJ) {
         document.getElementById("formulario1").style.display = "none";
         document.getElementById("formulario2").style.display = "flex";
     } else {
@@ -29,16 +27,8 @@ function mascaraCNPJ(input) {
     input.value = valor;
 }
 
-function mascaraTelefone(input) {
-    let valor = input.value.replace(/\D/g, "");
-    valor = valor.replace(/^(\d{2})(\d)/g, "($1) $2");
-    input.value = valor;
-}
-
 let validacaoRazaoSocial = false;
-let validacaoEmailEmpresa = false;
 let validacaoCNPJ = false;
-let validacaoTelefone = false;
 
 let validacaoNome = false;
 let validacaoEmail = false;
@@ -57,18 +47,6 @@ function validarRazaoSocial() {
     }
 }
 
-function validarEmailEmpresa() {
-    let email = input_email_empresa.value;
-
-    if (email.includes('@') && email.indexOf('@') > 0 && email.lastIndexOf('.') > email.indexOf('@') + 1 && email.lastIndexOf('.') < email.length - 1) {
-        validacaoEmailEmpresa = true;
-        mensagem1.innerHTML = '';
-    } else {
-        validacaoEmailEmpresa = false;
-        mensagem1.innerHTML = '<span class="erro">Digite um email válido (Ex: beatwise@mail.com)</span>';
-    }
-}
-
 function validarCNPJ() {
     let cnpj = input_cnpj.value;
 
@@ -77,17 +55,6 @@ function validarCNPJ() {
         mensagem1.innerHTML = '<span class="erro">Digite um CNPJ válido (Ex: 12.345.678/0001-90)</span>';
     } else {
         validacaoCNPJ = true;
-        mensagem1.innerHTML = '';
-    }
-}
-
-function validarTelefone() {
-    let telefone = input_telefone.value;
-    if (telefone.length < 14) {
-        validacaoTelefone = false;
-        mensagem1.innerHTML = `<span class="erro">Digite um telefone válido (Ex: (11) 12345-6789)</span>`;
-    } else {
-        validacaoTelefone = true;
         mensagem1.innerHTML = '';
     }
 }
@@ -158,18 +125,13 @@ function validarConfirmSenha() {
 }
 
 function cadastrar() {
-    // Se quiser debugar, descomente a linha abaixo para ver quais validações estão false no console do navegador (F12)
-    // console.log({ r: validacaoRazaoSocial, ep: validacaoEmailEmpresa, c: validacaoCNPJ, t: validacaoTelefone, n: validacaoNome, e: validacaoEmail, s: validacaoSenha, cs: validacaoConfirmSenha });
-
-    if (validacaoRazaoSocial && validacaoEmailEmpresa && validacaoCNPJ && validacaoTelefone && validacaoNome && validacaoEmail && validacaoSenha && validacaoConfirmSenha) {
+    if (validacaoRazaoSocial && validacaoCNPJ && validacaoNome && validacaoEmail && validacaoSenha && validacaoConfirmSenha) {
         let nome = input_nome.value;
         let email = input_email.value;
         let senha = input_senha.value;
 
         let razaoSocial = input_razao_social.value;
-        let emailEmpresa = input_email_empresa.value;
         let cnpj = input_cnpj.value;
-        let telefone = input_telefone.value;
 
         fetch("/usuarios/cadastrar", {
             method: "POST",
@@ -181,9 +143,7 @@ function cadastrar() {
                 emailServer: email,
                 senhaServer: senha,
                 razaoSocialServer: razaoSocial,
-                emailEmpresaServer: emailEmpresa,
                 cnpjServer: cnpj,
-                telefoneServer: telefone,
             }),
         })
             .then(function (resposta) {
