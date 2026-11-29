@@ -615,3 +615,7 @@ body.metricas select {
         gap: 20px;
     }
 }
+/* Filtros próprios da Gravadora e do Marketing: espaço entre um grupo de chips e o próximo */
+#filtros-dashboard .campo {
+    margin-bottom: 16px;
+}
