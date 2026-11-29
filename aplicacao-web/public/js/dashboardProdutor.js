@@ -134,15 +134,20 @@ function escaparHtml(texto) {
 }
 
 function colorirKpi(texto, tom) {
-    return escaparHtml(texto)
-        .replace(/↑↑/g, '<span class="kpi-seta positivo">↑↑</span>')
-        .replace(/↓↓/g, '<span class="kpi-seta negativo">↓↓</span>')
-        .replace(/(\d+(?:[.,]\d+)?\s?(?:bilhões|bilhão|milhões|milhão|mil|bi|mi|%|x)(?![A-Za-zÀ-ÿ]))/g,
-            '<span class="kpi-destaque ' + (tom || '') + '">$1</span>');
+    let html = escaparHtml(texto)
+        .replace(/\s*↑↑/g, '&nbsp;<span class="kpi-seta positivo">↑↑</span>')
+        .replace(/\s*↓↓/g, '&nbsp;<span class="kpi-seta negativo">↓↓</span>');
+
+    if (tom === 'nenhum') {
+        return html;
+    }
+
+    return html.replace(/(\d+(?:[.,]\d+)?\s?(?:bilhões|bilhão|milhões|milhão|mil|bi|mi|%|x)(?![A-Za-zÀ-ÿ]))/g,
+        '<span class="kpi-destaque ' + (tom || '') + '">$1</span>');
 }
 
 function preencherKpi(valorEl, textoEl, dados, tom) {
-    valorEl.innerHTML = colorirKpi(dados.valor, tom);
+    valorEl.innerHTML = colorirKpi(dados.valor, 'nenhum');  
     textoEl.innerHTML = colorirKpi(dados.texto, tom);
 }
 

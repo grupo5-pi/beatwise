@@ -216,7 +216,7 @@
                 lista_kpis.innerHTML += `
                     <div class="kpi">
                         <span class="kpi-titulo">${k.titulo}</span>
-                        <div class="dado">${k.valor} <span class="kpi-seta">${k.seta}</span></div>
+                        <div class="dado"><span class="kpi-valor-texto" title="${String(k.valor).replace(/"/g, '&quot;')}">${k.valor}</span><span class="kpi-seta">${k.seta}</span></div>
                         <span class="kpi-desc">${k.desc}</span>
                     </div>`;
             }
@@ -232,7 +232,7 @@
 
         Chart.defaults.color = texto
         Chart.defaults.font.family = 'Inter, sans-serif';
-        Chart.defaults.font.size = 16; 
+        Chart.defaults.font.size = 16;  
         Chart.defaults.borderColor = linhaGrade;
         Chart.defaults.maintainAspectRatio = false;
 

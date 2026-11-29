@@ -16,7 +16,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script src="./js/alertasDashboard.js"></script> 
+    <script src="./js/alertasDashboard.js"></script>  
 </head>
 
 <body class="dash-marketing bw"
@@ -260,7 +260,7 @@
                 kpis.innerHTML += `
             <div class="kpi">
                 <span class="kpi-titulo">${k.titulo}</span>
-                <span class="kpi-valor">${k.dado} <span class="kpi-seta ${classe}">${seta}</span></span>
+                <span class="kpi-valor"><span class="kpi-valor-texto" title="${String(k.dado).replace(/"/g, '&quot;')}">${k.dado}</span><span class="kpi-seta ${classe}">${seta}</span></span>
                 <span class="kpi-descricao">${k.descricao}</span>
             </div>`;
             }
@@ -466,7 +466,7 @@
                     ctx.font = 'bold 22px Arial';
                     ctx.fillText(formatarViews(mediaGeral), x, y - 8);
                     ctx.fillStyle = '#C4B5FD';
-                    ctx.font = '14px Arial'; 
+                    ctx.font = '14px Arial';  
                     ctx.fillText('média/música', x, y + 14);
                     ctx.restore();
                 }

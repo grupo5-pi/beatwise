@@ -569,9 +569,8 @@ body.bw,
 }
 
 
-
 body.bw .conteudo-topo .titulos {
-    font-size: 24px;               
+    font-size: 24px;                
 }
 
 body.bw .kpi,
@@ -609,21 +608,42 @@ body.bw .kpi .kpi-valor,
 body.bw .kpi .dado,
 body.bw .dash-kpi-valor {
     display: block;
-    font-size: clamp(32px, 2.8vw, 44px);
+    font-size: clamp(26px, 2.2vw, 34px);   
     font-weight: 700;
     line-height: 1.15;
     color: #FFFFFF;
 }
 
-body.bw .kpi-seta {
-    margin-left: 8px;
-    font-size: 0.7em;
+body.bw .kpi .kpi-seta,
+body.bw .dash-kpi .kpi-seta {
+    flex-shrink: 0;
+    margin-left: 0;
+    font-size: 0.7em; 
     font-weight: 800;
+    line-height: 1;
+    white-space: nowrap;
+    vertical-align: baseline;
     color: #4ADE80;
 }
 
-body.bw .kpi-seta.negativo {
+body.bw .kpi .kpi-seta.negativo,
+body.bw .dash-kpi .kpi-seta.negativo {
     color: #F87171;
+}
+
+body.bw .kpi .kpi-valor,
+body.bw .kpi .dado {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+}
+
+body.bw .kpi .kpi-valor-texto {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 body.bw .kpi .kpi-descricao,
@@ -635,7 +655,6 @@ body.bw .dash-kpi-texto {
     opacity: 1;
 }
 
-/* partes coloridas: verde = positivo, vermelho = negativo, roxo = destaque */
 body.bw .kpi .positivo,
 body.bw .dash-kpi .positivo,
 body.bw .kpi .destaque,
@@ -656,18 +675,17 @@ body.bw .kpi-destaque {
     font-weight: 700;
 }
 
-
 body.bw .dash-grafico-titulo,
 body.bw .grafico h3,
 body.bw .grafico .grafico-titulo,
 body.bw .grafico-titulo {
-    font-size: 24px;              
+    font-size: 24px;          
     font-weight: 800;
     line-height: 1.25;
 }
 
 body.bw .dash-grafico-subtitulo {
-    font-size: 17px;                
+    font-size: 17px; 
 }
 
 body.bw .dash-seletor,
