@@ -5,7 +5,42 @@ var PERIODOS = ["5anos", "10anos", "todos", "personalizado"];
 
 async function generosDisponiveis() {
     var linhas = await model.listarGeneros();
-    return linhas.map(function (l) { return l.genero; });
+    var nomes = [];
+    for (var i = 0; i < linhas.length; i++) {
+        var nomeGenero = linhas[i].genero || linhas[i].nome;
+        if (nomeGenero) {
+            nomes.push(nomeGenero);
+        }
+    }
+    return nomes;
+}
+
+async function resolverFkGenero(body, analise) {
+    var fkDireta = idValido(body.fkGenero) || idValido(body.idGenero);
+    if (fkDireta) {
+        return fkDireta;
+    }
+
+    var nomeEscolhido = null;
+    if (analise && Array.isArray(analise.generos) && analise.generos.length > 0) {
+        nomeEscolhido = analise.generos[0];
+    } else if (body && typeof body.genero === "string" && body.genero.trim() !== "") {
+        nomeEscolhido = body.genero.trim();
+    }
+
+    if (!nomeEscolhido) {
+        return null;
+    }
+
+    var linhas = await model.listarGeneros();
+    for (var i = 0; i < linhas.length; i++) {
+        var nomeAtual = linhas[i].nome || linhas[i].genero;
+        if (nomeAtual === nomeEscolhido) {
+            return linhas[i].id;
+        }
+    }
+
+    return null;
 }
 
 function lerFiltros(body, generosValidos) {
@@ -63,13 +98,18 @@ function lerAnalise(body, generosValidos) {
 }
 
 function formatar(linha) {
+    var nomeGenero = linha.genero || (linha.generos ? linha.generos.split(",")[0] : null);
+    var listaGeneros = nomeGenero ? [nomeGenero] : [];
+
     return {
         id: linha.id,
         nome: linha.nome,
         periodo: linha.periodo,
         anoInicio: linha.anoInicio,
         anoFim: linha.anoFim,
-        generos: linha.generos ? linha.generos.split(",") : [],
+        fkGenero: linha.fkGenero,
+        genero: nomeGenero,
+        generos: listaGeneros,
         caracteristicas: caracteristicas.normalizar(linha.caracteristicas) || {},
         totalMusicas: linha.totalMusicas,
         dataCriacao: linha.dataCriacao
@@ -199,6 +239,12 @@ async function cadastrar(req, res) {
         var lido = lerAnalise(req.body, await generosDisponiveis());
         if (lido.erro) return res.status(400).json({ mensagem: lido.erro });
 
+        var fkGenero = await resolverFkGenero(req.body, lido.analise);
+        if (!fkGenero) {
+            return res.status(400).json({ mensagem: "Selecione um gênero válido." });
+        }
+
+        lido.analise.fkGenero = fkGenero;
         lido.analise.totalMusicas = await contar(lido.analise);
         var resultado = await model.cadastrar(lido.analise, idFuncionario);
         res.status(201).json({ id: resultado.insertId, totalMusicas: lido.analise.totalMusicas });
@@ -217,6 +263,12 @@ async function atualizar(req, res) {
         var lido = lerAnalise(req.body, await generosDisponiveis());
         if (lido.erro) return res.status(400).json({ mensagem: lido.erro });
 
+        var fkGenero = await resolverFkGenero(req.body, lido.analise);
+        if (!fkGenero) {
+            return res.status(400).json({ mensagem: "Selecione um gênero válido." });
+        }
+
+        lido.analise.fkGenero = fkGenero;
         lido.analise.totalMusicas = await contar(lido.analise);
         var resultado = await model.atualizar(id, lido.analise, idFuncionario);
         if (resultado.affectedRows == 0) return res.status(404).json({ mensagem: "Análise não encontrada." });

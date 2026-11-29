@@ -1,13 +1,9 @@
-
 var database = require("../database/config");
 var CARACTERISTICAS = require("./caracteristicas").CARACTERISTICAS;
 
 var CAMPOS = `
     md.id, md.nome, md.periodo, md.anoInicio, md.anoFim,
-    (SELECT GROUP_CONCAT(g.nome ORDER BY g.nome SEPARATOR ',')
-       FROM metricaDashGenero mdg
-       JOIN genero g ON g.id = mdg.fkGenero
-      WHERE mdg.fkMetricaDash = md.id) AS generos,
+    md.fkGenero, g.nome AS genero, g.nome AS generos,
     md.caracteristicas, md.totalMusicas, md.dataCriacao
 `;
 
@@ -24,6 +20,7 @@ function listar(idFuncionario, busca, ordem) {
     var instrucaoSql = `
         SELECT ${CAMPOS}
         FROM metricaDash md
+        INNER JOIN genero g ON g.id = md.fkGenero
         WHERE md.fkFuncionario = ? AND md.nome LIKE ?
         ORDER BY ${ordenarPor};
     `;
@@ -38,6 +35,7 @@ function buscarPorId(id, idFuncionario) {
     var instrucaoSql = `
         SELECT ${CAMPOS}
         FROM metricaDash md
+        INNER JOIN genero g ON g.id = md.fkGenero
         WHERE md.id = ? AND md.fkFuncionario = ?;
     `;
 
@@ -47,29 +45,20 @@ function buscarPorId(id, idFuncionario) {
 function cadastrar(a, idFuncionario) {
     var instrucaoSql = `
         INSERT INTO metricaDash
-            (nome, periodo, anoInicio, anoFim, caracteristicas, totalMusicas, fkFuncionario)
-        VALUES (?, ?, ?, ?, ?, ?, ?);
+            (nome, periodo, anoInicio, anoFim, fkGenero, caracteristicas, totalMusicas, fkFuncionario)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?);
     `;
 
-    var consultas = [{
-        instrucao: instrucaoSql,
-        valores: [
-            a.nome,
-            a.periodo,
-            a.anoInicio,
-            a.anoFim,
-            JSON.stringify(a.caracteristicas),
-            a.totalMusicas,
-            idFuncionario
-        ]
-    }];
-
-    var consultaGeneros = inserirGeneros(a.generos, null);
-    if (consultaGeneros) consultas.push(consultaGeneros);
-
-    return database.executarTransacao(consultas).then(function (resultados) {
-        return resultados[0];
-    });
+    return database.executar(instrucaoSql, [
+        a.nome,
+        a.periodo,
+        a.anoInicio,
+        a.anoFim,
+        a.fkGenero,
+        JSON.stringify(a.caracteristicas),
+        a.totalMusicas,
+        idFuncionario
+    ]);
 }
 
 function atualizar(id, a, idFuncionario) {
@@ -79,6 +68,7 @@ function atualizar(id, a, idFuncionario) {
             periodo = ?,
             anoInicio = ?,
             anoFim = ?,
+            fkGenero = ?,
             caracteristicas = ?,
             totalMusicas = ?
         WHERE id = ? AND fkFuncionario = ?;
@@ -89,33 +79,14 @@ function atualizar(id, a, idFuncionario) {
         a.periodo,
         a.anoInicio,
         a.anoFim,
+        a.fkGenero,
         JSON.stringify(a.caracteristicas),
         a.totalMusicas,
         id,
         idFuncionario
     ];
 
-    var consultas = [{
-        instrucao: "SELECT id FROM metricaDash WHERE id = ? AND fkFuncionario = ? FOR UPDATE;",
-        valores: [id, idFuncionario],
-        pararSe: function (linhas) {
-            return linhas.length === 0;
-        }
-    }, {
-        instrucao: instrucaoSql,
-        valores: valores
-    }, {
-        instrucao: "DELETE FROM metricaDashGenero WHERE fkMetricaDash = ?;",
-        valores: [id]
-    }];
-
-    var consultaGeneros = inserirGeneros(a.generos, id);
-    if (consultaGeneros) consultas.push(consultaGeneros);
-
-    return database.executarTransacao(consultas).then(function (resultados) {
-        if (resultados[0].length === 0) return { affectedRows: 0 };
-        return Object.assign({}, resultados[1], { affectedRows: 1 });
-    });
+    return database.executar(instrucaoSql, valores);
 }
 
 function excluir(id, idFuncionario) {
@@ -141,29 +112,6 @@ function listarGeneros() {
     `;
 
     return database.executar(instrucaoSql);
-}
-
-function inserirGeneros(generos, idMetrica) {
-    if (!generos || generos.length === 0) return null;
-
-    var valores = [];
-    var referencias = generos.map(function (genero) {
-        if (idMetrica === null) {
-            valores.push(genero);
-            return "(LAST_INSERT_ID(), (SELECT id FROM genero WHERE nome = ?))";
-        }
-
-        valores.push(idMetrica, genero);
-        return "(?, (SELECT id FROM genero WHERE nome = ?))";
-    });
-
-    return {
-        instrucao: `
-            INSERT INTO metricaDashGenero (fkMetricaDash, fkGenero)
-            VALUES ${referencias.join(", ")};
-        `,
-        valores: valores
-    };
 }
 
 function montarFiltro(filtros) {
