@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="./css/padrao.css">
     <script src="./js/sidebar.js" defer></script>
     <script src="./js/controleDeAcesso.js"></script>
+    <script src="./js/metricaAplicada.js"></script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,7 +20,7 @@
 </head>
 
 <body class="dash-marketing bw"
-    onload="carregarDadosGraficos().then(function () {carregarGraficos(); carregarDados()}); validarAcesso()">
+    onload="mostrarMetricaAplicada('./dashboardMarketing.html'); carregarDadosGraficos().then(function () {carregarGraficos(); carregarDados()}); validarAcesso()">
     <aside class="sidebar" id="sidebar">
         <div class="logo-area">
             <img src="./assets/imgs/Logo_nav.png" alt="banner da BeatWise" class="logo-banner">
@@ -93,6 +94,8 @@
             </div>
         </div>
 
+        <div class="dash-alertas" id="metrica-aplicada" hidden></div>
+
         <div class="dash-alertas" id="lista_alertas">
         </div>
 
@@ -126,7 +129,7 @@
         let dadosAlertas = [];
 
         function carregarDados() {
-            fetch("/dashboard/marketing")
+            fetch("/dashboard/marketing" + queryAnalise())
                 .then(function (resposta) {
                     if (!resposta.ok) throw new Error("Erro " + resposta.status);
                     return resposta.json();
@@ -209,25 +212,37 @@
             }
         }
 
+        function semComparacao(kpi, texto) {
+            kpi.dado = '—';
+            kpi.descricao = texto;
+            kpi.positivo = null;
+        }
+
         function carregarKpis(dados) {
-            let comClipe = dados.clipe.com || 0;
-            let semClipe = dados.clipe.sem || 0;
+            let comClipe = dados.clipe.com;
+            let semClipe = dados.clipe.sem;
             let spotify = dados.plataforma.spotify || 0;
             let youtube = dados.plataforma.youtube || 0;
-            let feat = dados.feat.feat || 0;
-            let solo = dados.feat.solo || 0;
+            let feat = dados.feat.feat;
+            let solo = dados.feat.solo;
 
             // KPI 1 - Clipe x Sem clipe
-            let clipeGanha = comClipe >= semClipe;
-            let maior = Math.max(comClipe, semClipe);
-            let menor = Math.min(comClipe, semClipe);
+            if (comClipe == null || semClipe == null) {
+                semComparacao(dadosKpis[0], 'Sem músicas com e sem clipe no filtro aplicado para comparar.');
+            } else {
+                let clipeGanha = comClipe >= semClipe;
+                let maior = Math.max(comClipe, semClipe);
+                let menor = Math.min(comClipe, semClipe);
 
-            dadosKpis[0].dado = clipeGanha ? 'Com Clipe' : 'Sem Clipe';
-            dadosKpis[0].descricao = `Músicas ${clipeGanha ? 'com' : 'sem'} clipe têm maior taxa de engajamento: <span class="positivo">+${fmt(maior - menor)}%</span>`;
-            dadosKpis[0].positivo = true;
+                dadosKpis[0].dado = clipeGanha ? 'Com Clipe' : 'Sem Clipe';
+                dadosKpis[0].descricao = `Músicas ${clipeGanha ? 'com' : 'sem'} clipe têm maior taxa de engajamento: <span class="positivo">+${fmt(maior - menor)}%</span>`;
+                dadosKpis[0].positivo = true;
+            }
 
-            // KPI 2 - Música com maior taxa de likes (base toda)
-            if (dados.melhor) {
+            // KPI 2 - Música com maior taxa de likes
+            if (!dados.melhor) {
+                semComparacao(dadosKpis[1], 'Nenhuma música com 1 mi+ de views no filtro aplicado.');
+            } else {
                 dadosKpis[1].dado = tituloCurto(dados.melhor.nome);
                 dadosKpis[1].descricao = `${dados.melhor.nome} converte ${fmt(dados.melhor.taxa, 2)}% das views em likes: <span class="positivo">+${fmt(dados.melhor.acima, 0)}%</span> acima da média`;
                 dadosKpis[1].positivo = true;
@@ -242,11 +257,15 @@
             dadosKpis[2].positivo = spotifyGanha;
 
             // KPI 4 - Feat x Solo
-            let featGanha = feat >= solo;
+            if (feat == null || solo == null) {
+                semComparacao(dadosKpis[3], 'Sem músicas solo e feat no filtro aplicado para comparar.');
+            } else {
+                let featGanha = feat >= solo;
 
-            dadosKpis[3].dado = featGanha ? 'Feat' : 'Solo';
-            dadosKpis[3].descricao = `Músicas ${featGanha ? 'feat' : 'solo'} têm maior taxa de engajamento: <span class="${featGanha ? 'positivo' : 'negativo'}">+${fmt(difPercentual(feat, solo), 0)}%</span>`;
-            dadosKpis[3].positivo = featGanha;
+                dadosKpis[3].dado = featGanha ? 'Feat' : 'Solo';
+                dadosKpis[3].descricao = `Músicas ${featGanha ? 'feat' : 'solo'} têm maior taxa de engajamento: <span class="${featGanha ? 'positivo' : 'negativo'}">+${fmt(difPercentual(feat, solo), 0)}%</span>`;
+                dadosKpis[3].positivo = featGanha;
+            }
 
             // Renderização
             kpis.innerHTML = '';
@@ -254,7 +273,7 @@
             for (let i = 0; i < dadosKpis.length; i++) {
                 let k = dadosKpis[i];
                 let classe = k.positivo ? 'positivo' : 'negativo';
-                let seta = k.positivo ? '↑↑' : '↓↓';
+                let seta = k.positivo == null ? '' : (k.positivo ? '↑↑' : '↓↓');
 
                 kpis.innerHTML += `
             <div class="kpi">
@@ -311,7 +330,7 @@
         }
 
         function carregarDadosGraficos() {
-            return fetch("/dashboard/marketing")
+            return fetch("/dashboard/marketing" + queryAnalise())
                 .then(function (resposta) {
                     if (!resposta.ok) throw new Error("Erro " + resposta.status);
                     return resposta.json();

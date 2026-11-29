@@ -1,44 +1,42 @@
-function retornarDiferencaClipe() {
-    return fetch("/dashGravadora/obterDiferencaClipe")
+function buscarDados(rota, mensagemErro) {
+    return fetch("/dashGravadora/" + rota + queryAnalise())
         .then(function (resposta) {
             if (resposta.ok) {
                 return resposta.json();
             } else {
-                console.log("Houve um erro ao buscar os dados das músicas com e sem clipe");
-                throw new Error("Houve um erro ao buscar os dados das músicas com e sem clipe");
+                console.log(mensagemErro);
+                throw new Error(mensagemErro);
             }
         }).catch(function (erro) {
             console.log(erro);
             return [];
         });
+}
+
+function retornarDiferencaClipe() {
+    return buscarDados("obterDiferencaClipe", "Houve um erro ao buscar os dados das músicas com e sem clipe");
 }
 
 function retornarDiferencaTipoAlbum() {
-    return fetch("/dashGravadora/obterDiferencaTipoAlbum")
-        .then(function (resposta) {
-            if (resposta.ok) {
-                return resposta.json();
-            } else {
-                console.log("Houve um erro ao buscar os dados de comparação entre tipos de álbuns");
-                throw new Error("Houve um erro ao buscar os dados de comparação entre tipos de álbuns");
-            }
-        }).catch(function (erro) {
-            console.log(erro);
-            return [];
-        });
+    return buscarDados("obterDiferencaTipoAlbum", "Houve um erro ao buscar os dados de comparação entre tipos de álbuns");
 }
 
 function retornarGeneroEngajamento() {
-    return fetch("/dashGravadora/obterGeneroEngajamento")
-        .then(function (resposta) {
-            if (resposta.ok) {
-                return resposta.json();
-            } else {
-                console.log("Houve um erro ao buscar os dados de diferença entre os generos");
-                throw new Error("Houve um erro ao buscar os dados de diferença entre os generos");
-            }
-        }).catch(function (erro) {
-            console.log(erro);
-            return [];
-        });
+    return buscarDados("obterGeneroEngajamento", "Houve um erro ao buscar os dados de diferença entre os generos");
+}
+
+function retornarMelhorGenero() {
+    return buscarDados("obterMelhorGenero", "Houve um erro ao buscar o gênero com melhor desempenho");
+}
+
+function retornarMelhorPlataforma() {
+    return buscarDados("obterMelhorPlataforma", "Houve um erro ao buscar a melhor plataforma");
+}
+
+function retornarFeatSolo() {
+    return buscarDados("obterFeatSolo", "Houve um erro ao buscar o comparativo feat/solo");
+}
+
+function retornarTipoAlbum() {
+    return buscarDados("obterTipoAlbum", "Houve um erro ao buscar os dados de tipo de álbum");
 }
