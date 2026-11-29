@@ -1,75 +1,75 @@
 
 var database = require("../database/config");
+var metricaModel = require("./metricaModel");
+
+// Quando a dashboard é aberta a partir de uma análise da tela de Métricas,
+// todas as consultas ficam restritas às músicas que passam nos filtros dela
+// (ver baseDaAnalise em metricaModel.js).
+var montarBase = metricaModel.baseDaAnalise;
 
 
-function obterDiferencaClipe() {
+function obterDiferencaClipe(analise) {
+    var base = montarBase(analise);
     var instrucaoSql = `
+        ${base.cte}
         SELECT
-            (
-                SELECT SUM(curtidas) / NULLIF(SUM(visitas), 0) * 100
-                FROM youtubeBD
-                WHERE videoOficial = 1
-                    AND visitas > 0
-            ) AS comClipe,
-
-            (
-                SELECT SUM(curtidas) / NULLIF(SUM(visitas), 0) * 100
-                FROM youtubeBD
-                WHERE videoOficial = 0
-                    AND visitas > 0
-            ) AS semClipe,
-
-            ABS(
-                (
-                    SELECT SUM(curtidas) / NULLIF(SUM(visitas), 0) * 100
-                    FROM youtubeBD
-                    WHERE videoOficial = 1
-                        AND visitas > 0
-                )
-                -
-                (
-                    SELECT SUM(curtidas) / NULLIF(SUM(visitas), 0) * 100
-                    FROM youtubeBD
-                    WHERE videoOficial = 0
-                        AND visitas > 0
-                )
-            ) AS porcentagem;
+            comClipe,
+            semClipe,
+            ABS(comClipe - semClipe) AS porcentagem
+        FROM (
+            SELECT
+                SUM(CASE WHEN y.videoOficial = 1 THEN y.curtidas END)
+                    / NULLIF(SUM(CASE WHEN y.videoOficial = 1 THEN y.visitas END), 0) * 100 AS comClipe,
+                SUM(CASE WHEN y.videoOficial = 0 THEN y.curtidas END)
+                    / NULLIF(SUM(CASE WHEN y.videoOficial = 0 THEN y.visitas END), 0) * 100 AS semClipe
+            FROM youtubeBD y
+            WHERE y.visitas > 0
+                ${base.em("y.fkMusicaBD")}${base.video("y")}
+        ) AS clipes;
     `;
 
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, base.valores);
 }
 
 
-function obterMelhorGenero() {
+function obterMelhorGenero(analise) {
+    var base = montarBase(analise);
     var instrucaoSql = `
+        ${base.cte}
         SELECT
-            g.nome AS genero,
-            AVG(s.fluxo) AS mediaGenero,
-            (SELECT AVG(fluxo) FROM spotifyBD) AS mediaGeral,
-            (
+            genero,
+            mediaGenero,
+            mediaGeral,
+            (mediaGenero - mediaGeral) / NULLIF(mediaGeral, 0) * 100 AS porcentagem
+        FROM (
+            SELECT
+                g.nome AS genero,
+                AVG(s.fluxo) AS mediaGenero,
                 (
-                    AVG(s.fluxo) -
-                    (SELECT AVG(fluxo) FROM spotifyBD)
-                )
-                /
-                NULLIF((SELECT AVG(fluxo) FROM spotifyBD), 0)
-            ) * 100 AS porcentagem
-        FROM musicaBD m
-        JOIN spotifyBD s
-            ON s.fkMusicaBD = m.id
-        JOIN genero g
-            ON g.id = m.fkGenero
-        GROUP BY g.id, g.nome
+                    SELECT AVG(s2.fluxo)
+                    FROM spotifyBD s2
+                    WHERE 1 = 1 ${base.em("s2.fkMusicaBD")}
+                ) AS mediaGeral
+            FROM musicaBD m
+            JOIN spotifyBD s
+                ON s.fkMusicaBD = m.id
+            JOIN genero g
+                ON g.id = m.fkGenero
+            WHERE 1 = 1 ${base.em("m.id")}
+            GROUP BY g.id, g.nome
+        ) AS generos
         ORDER BY mediaGenero DESC
         LIMIT 1;
     `;
 
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, base.valores);
 }
 
 
-function obterMelhorPlataforma() {
+function obterMelhorPlataforma(analise) {
+    var base = montarBase(analise);
     var instrucaoSql = `
+        ${base.cte}
         SELECT
             spotify,
             youtube,
@@ -89,6 +89,7 @@ function obterMelhorPlataforma() {
                     WHERE fkMusicaBD IN (
                         SELECT fkMusicaBD FROM youtubeBD
                     )
+                    ${base.em("fkMusicaBD")}
                 ) AS spotify,
 
                 (
@@ -97,16 +98,19 @@ function obterMelhorPlataforma() {
                     WHERE fkMusicaBD IN (
                         SELECT fkMusicaBD FROM spotifyBD
                     )
+                    ${base.em("fkMusicaBD")}${base.video("youtubeBD")}
                 ) AS youtube
         ) AS totais;
     `;
 
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, base.valores);
 }
 
 
-function obterFeatSolo() {
+function obterFeatSolo(analise) {
+    var base = montarBase(analise);
     var instrucaoSql = `
+        ${base.cte}
         SELECT
             engajamentoFeat,
             engajamentoSolo,
@@ -161,15 +165,18 @@ function obterFeatSolo() {
                 GROUP BY fkMusicaBD
             ) AS qtd
                 ON qtd.fkMusicaBD = y.fkMusicaBD
+            WHERE 1 = 1 ${base.em("y.fkMusicaBD")}${base.video("y")}
         ) AS engajamento;
     `;
 
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, base.valores);
 }
 
 
-function obterTipoAlbum() {
+function obterTipoAlbum(analise) {
+    var base = montarBase(analise);
     var instrucaoSql = `
+        ${base.cte}
         SELECT
             categoria,
             SUM(fluxo) AS total,
@@ -211,19 +218,23 @@ function obterTipoAlbum() {
                 GROUP BY fkAlbumBD
             ) AS alb
                 ON alb.fkAlbumBD = m.fkAlbumBD
-        ) AS base
+            WHERE 1 = 1 ${base.em("m.id")}
+        ) AS base_tipo
         GROUP BY categoria;
     `;
 
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, base.valores);
 }
 
 
-function obterDiferencaTipoAlbum() {
+// Compilações entram junto com os álbuns.
+function obterDiferencaTipoAlbum(analise) {
+    var base = montarBase(analise);
     var instrucaoSql = `
+        ${base.cte}
         SELECT
             CASE
-                WHEN spotify.tipoAlbum = 'single' THEN 'single'
+                WHEN spotify.tipoAlbum = 'single' THEN 'Single'
                 ELSE 'Álbum'
             END AS categoria,
             SUM(spotify.fluxo) AS spotify,
@@ -231,15 +242,18 @@ function obterDiferencaTipoAlbum() {
         FROM spotifyBD spotify
         JOIN youtubeBD youtube
             ON youtube.fkMusicaBD = spotify.fkMusicaBD
+        WHERE 1 = 1 ${base.em("spotify.fkMusicaBD")}${base.video("youtube")}
         GROUP BY categoria;
     `;
 
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, base.valores);
 }
 
 
-function obterGeneroEngajamento() {
+function obterGeneroEngajamento(analise) {
+    var base = montarBase(analise);
     var instrucaoSql = `
+        ${base.cte}
         SELECT
             g.nome AS genero,
             ROUND(
@@ -256,13 +270,14 @@ function obterGeneroEngajamento() {
             ON y.fkMusicaBD = m.id
         WHERE g.nome IS NOT NULL
             AND g.nome <> 'Outros'
+            ${base.em("m.id")}${base.video("y")}
         GROUP BY g.id, g.nome
         HAVING SUM(y.visitas) > 0
         ORDER BY engajamento DESC
         LIMIT 8;
     `;
 
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, base.valores);
 }
 
 
