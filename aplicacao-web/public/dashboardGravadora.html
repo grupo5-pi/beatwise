@@ -17,6 +17,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="./js/sidebar.js" defer></script>
     <script src="./js/controleDeAcesso.js"></script>
+    <script src="./js/metricaAplicada.js"></script>
     <script src="./js/dashGravadora.js"></script>
 </head>
 
@@ -94,6 +95,8 @@
             </div>
         </div>
 
+        <div class="dash-alertas" id="metrica-aplicada" hidden></div>
+
         <div class="kpis-desempenho" id="lista_kpis"></div>
 
         <div class="graficos">
@@ -119,10 +122,21 @@
 
         async function dadosDiferencaClipe() {
             let dados = await retornarDiferencaClipe();
+            if (!dados || !dados[0]) return;
 
             let engajamentoClipe = dados[0].comClipe;
             let engajamentoSemClipe = dados[0].semClipe;
-            let diferenca = dados[0].porcentagem;
+            let diferenca = Number(dados[0].porcentagem);
+
+            if (engajamentoClipe == null || engajamentoSemClipe == null) {
+                dadosKpis.push({
+                    titulo: "Comparativo músicas com clipe X sem clipe",
+                    valor: "—",
+                    desc: "Sem músicas dos dois tipos no filtro aplicado para comparar.",
+                    seta: ""
+                });
+                return;
+            }
 
             dadosKpis.push({
                 titulo: "Comparativo músicas com clipe X sem clipe",
@@ -134,28 +148,6 @@
             });
         }
 
-        /* ---------- Buscas no back-end (KPIs e gráfico Tipo de álbum) ---------- */
-        async function retornarMelhorGenero() {
-            let resposta = await fetch("/dashGravadora/obterMelhorGenero");
-            return await resposta.json();
-        }
-
-        async function retornarMelhorPlataforma() {
-            let resposta = await fetch("/dashGravadora/obterMelhorPlataforma");
-            return await resposta.json();
-        }
-
-        async function retornarFeatSolo() {
-            let resposta = await fetch("/dashGravadora/obterFeatSolo");
-            return await resposta.json();
-        }
-
-        async function retornarTipoAlbum() {
-            let resposta = await fetch("/dashGravadora/obterTipoAlbum");
-            return await resposta.json();
-        }
-
-        /* ---------- KPIs vindas do banco ---------- */
         async function dadosMelhorGenero() {
             let dados = await retornarMelhorGenero();
             if (!dados || !dados[0]) return;
@@ -173,6 +165,8 @@
 
         async function dadosMelhorPlataforma() {
             let dados = await retornarMelhorPlataforma();
+            if (!dados || !dados[0] || dados[0].spotify == null) return;
+
             let plataforma = dados[0].plataforma;
             let porcentagem = Number(dados[0].porcentagem || 0);
 
@@ -186,6 +180,18 @@
 
         async function dadosFeatSolo() {
             let dados = await retornarFeatSolo();
+            if (!dados || !dados[0]) return;
+
+            if (dados[0].engajamentoFeat == null || dados[0].engajamentoSolo == null) {
+                dadosKpis.push({
+                    titulo: "Comparativo Feat/Solo",
+                    valor: "—",
+                    desc: "Sem músicas solo e feat no filtro aplicado para comparar.",
+                    seta: ""
+                });
+                return;
+            }
+
             let vencedor = dados[0].vencedor;
             let porcentagem = Number(dados[0].porcentagem || 0);
 
@@ -238,10 +244,13 @@
 
         async function carregarGraficos() {
             let categorias = await retornarDiferencaTipoAlbum();
-            let viewsAlbum = categorias[0].youtube;
-            let viewsSingle = categorias[1].youtube;
-            let streamAlbum = categorias[0].spotify;
-            let streamSingle = categorias[1].spotify;
+
+            let album = categorias.find(c => c.categoria == 'Álbum') || {};
+            let single = categorias.find(c => c.categoria == 'Single') || {};
+            let viewsAlbum = Number(album.youtube || 0);
+            let viewsSingle = Number(single.youtube || 0);
+            let streamAlbum = Number(album.spotify || 0);
+            let streamSingle = Number(single.spotify || 0);
 
             // 1) Tipo de lançamento x desempenho: Spotify x YouTube (em milhões)
             new Chart(graficoLancamento, {
@@ -281,10 +290,10 @@
             new Chart(graficoGeneros, {
                 type: 'bar',
                 data: {
-                    labels: [generos[0].genero, generos[1].genero, generos[2].genero, generos[3].genero, generos[4].genero, generos[5].genero, generos[6].genero, generos[7].genero],
+                    labels: generos.map(g => g.genero),
                     datasets: [{
                         label: 'Engajamento',
-                        data: [generos[0].engajamento, generos[1].engajamento, generos[2].engajamento, generos[3].engajamento, generos[4].engajamento, generos[5].engajamento, generos[6].engajamento, generos[7].engajamento],
+                        data: generos.map(g => Number(g.engajamento)),
                         backgroundColor: roxo,
                         borderRadius: 6
                     }]
@@ -345,6 +354,7 @@
         }
 
         function iniciar() {
+            mostrarMetricaAplicada("./dashboardGravadora.html");
             carregarKpis();
             carregarGraficos();
             carregarGraficoTipoAlbum();

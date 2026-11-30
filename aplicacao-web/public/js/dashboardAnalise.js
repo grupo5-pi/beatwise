@@ -1,14 +1,9 @@
 (function () {
     var estilo = document.createElement('style');
     estilo.textContent = [
-        '.dash-analise{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;',
-        'padding:12px 16px;margin-bottom:16px;border-radius:12px;font-size:14px;',
-        'background:rgba(124,92,255,.14);border:1px solid rgba(124,92,255,.45);color:inherit}',
-        '.dash-analise[hidden]{display:none}',
+        '#indicador_analise[hidden]{display:none}',
         '.dash-analise-filtros{opacity:.8}',
-        '.dash-analise-acoes{display:flex;align-items:center;gap:14px}',
-        '.dash-analise-acoes a{color:inherit;text-decoration:underline}',
-        '.dash-analise-erro{background:rgba(255,90,90,.14);border-color:rgba(255,90,90,.5)}'
+        '#indicador_analise a{color:inherit;text-decoration:underline}'
     ].join('');
     document.head.appendChild(estilo);
     var ROTULOS_CARACTERISTICAS = {
@@ -118,21 +113,26 @@
         var indicador = document.getElementById('indicador_analise');
 
         indicador.innerHTML = `
-            <span>
-                Métrica aplicada: <strong>${escaparHtml(analise.nome)}</strong>
-                <span class="dash-analise-filtros"> · ${escaparHtml(textoFiltros(analise))}</span>
-            </span>
-            <span class="dash-analise-acoes">
-                <span>${totalMusicas.toLocaleString('pt-BR')} músicas</span>
-                <a href="./dashboardProdutor.html">Remover métrica</a>
-            </span>`;
+            <div class="dash-alerta dash-alerta-positivo">
+                <span class="dash-alerta-icone">✓</span>
+                <span>
+                    Métrica aplicada: <strong>${escaparHtml(analise.nome)}</strong>
+                    <span class="dash-analise-filtros"> · ${escaparHtml(textoFiltros(analise))}</span>
+                    · ${totalMusicas.toLocaleString('pt-BR')} músicas
+                    · <a href="./dashboardProdutor.html">Remover métrica</a>
+                </span>
+            </div>`;
         indicador.hidden = false;
     }
 
     function mostrarErro(mensagem) {
         var indicador = document.getElementById('indicador_analise');
-        indicador.classList.add('dash-analise-erro');
-        indicador.innerHTML = `<span>Não foi possível aplicar a métrica: ${escaparHtml(mensagem)} Mostrando os dados gerais.</span>`;
+        indicador.innerHTML = `
+            <div class="dash-alerta dash-alerta-negativo">
+                <span class="dash-alerta-icone">✗</span>
+                <span>Não foi possível aplicar a métrica: ${escaparHtml(mensagem)} Mostrando os dados gerais.
+                    <a href="./dashboardProdutor.html">Ver sem filtro</a></span>
+            </div>`;
         indicador.hidden = false;
     }
 

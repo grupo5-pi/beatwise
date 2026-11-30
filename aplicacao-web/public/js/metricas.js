@@ -9,8 +9,36 @@ let idExcluindo = null;
 let periodo = "todos";
 let timerContador = null;
 
+let dashboard = "produtor";
+let opcoesDashboard = {};
+let permissoes = { visiveis: [], criaveis: [] };
+
+const PAGINAS_DASHBOARD = {
+    produtor: "./dashboardProdutor.html",
+    gravadora: "./dashboardGravadora.html",
+    marketing: "./dashboardMarketing.html"
+};
+
+const NOMES_DASHBOARD = {
+    produtor: "Produtor",
+    gravadora: "Gravadora",
+    marketing: "Marketing"
+};
+
 function idFuncionario() {
     return sessionStorage.getItem("ID_FUNCIONARIO");
+}
+
+function veVariasDashboards() {
+    return permissoes.visiveis.length > 1;
+}
+
+function dashboardPadrao() {
+    return permissoes.criaveis[0];
+}
+
+function podeCriar() {
+    return permissoes.criaveis.length > 0;
 }
 
 function escapar(texto) {
@@ -61,6 +89,10 @@ async function carregarAnalises() {
 function montarTags(analise) {
     let tags = [];
 
+    if (veVariasDashboards()) {
+        tags.push("Dashboard " + (NOMES_DASHBOARD[analise.dashboard] || analise.dashboard));
+    }
+
     if (analise.periodo != "todos") {
         tags.push(analise.anoInicio + " – " + analise.anoFim);
     }
@@ -86,11 +118,26 @@ function montarTags(analise) {
         }
     }
 
-    if (analise.generos.length == 0 && tags.length > 0) {
+    let filtrosDash = analise.filtrosDashboard || {};
+    for (let chave in filtrosDash) {
+        let opcao = (opcoesDashboard[analise.dashboard] || {})[chave];
+        if (!opcao) continue;
+
+        let escolhidos = Array.isArray(filtrosDash[chave]) ? filtrosDash[chave] : [filtrosDash[chave]];
+        for (let i = 0; i < escolhidos.length; i++) {
+            let item = opcao.valores.find(function (v) { return String(v.valor) == String(escolhidos[i]); });
+            if (!item) continue;
+            tags.push((opcao.prefixoTag || "") + item.rotulo);
+        }
+    }
+
+    let semFiltros = tags.length == 0 || (veVariasDashboards() && tags.length == 1);
+
+    if (analise.generos.length == 0 && !semFiltros) {
         tags.push("Todos os gêneros");
     }
 
-    if (tags.length == 0) {
+    if (semFiltros) {
         tags.push("Sem filtros");
     }
 
@@ -135,14 +182,23 @@ function listarAnalises() {
         html += '<small>Criada em ' + formatarData(a.dataCriacao) + ' · ' + Number(a.totalMusicas).toLocaleString("pt-BR") + ' músicas</small>';
         html += '</div>';
         html += '<div class="acoes">';
-        html += '<a class="btn primario" href="./dashboardProdutor.html?analise=' + a.id + '">Ver dashboard</a>'; html += '<button type="button" class="btn" onclick="editarAnalise(' + a.id + ')">Editar</button>';
+        let pagina = PAGINAS_DASHBOARD[a.dashboard] || PAGINAS_DASHBOARD.produtor;
+        html += '<a class="btn primario" href="' + pagina + '?analise=' + a.id + '">Ver dashboard</a>';
+        html += '<button type="button" class="btn" onclick="editarAnalise(' + a.id + ')">Editar</button>';
         html += '<button type="button" class="btn" onclick="abrirModal(' + a.id + ')">Excluir</button>';
         html += '</div>';
         html += '</article>';
     }
 
     if (lista.length == 0) {
-        html = '<div class="vazio"><p>Nenhuma análise encontrada.</p></div>';
+        let texto = "Nenhuma análise encontrada.";
+        if (!podeCriar()) {
+            let nome = NOMES_DASHBOARD[permissoes.visiveis[0]];
+            texto = nome
+                ? "As métricas da dashboard de " + nome + " ainda não estão disponíveis."
+                : "Seu cargo não tem acesso às métricas.";
+        }
+        html = '<div class="vazio"><p>' + escapar(texto) + '</p></div>';
     }
 
     document.getElementById("lista-analises").innerHTML = html;
@@ -168,12 +224,16 @@ function mostrarFormulario(titulo) {
 }
 
 function novaAnalise() {
+    if (!podeCriar()) return;
     idEditando = null;
     document.getElementById("aba-lista").classList.remove("ativa");
     document.getElementById("aba-nova").classList.add("ativa");
     document.getElementById("btn-excluir-form").hidden = true;
 
-    preencherFormulario({ nome: "", periodo: "todos", anoInicio: "", anoFim: "", generos: [], caracteristicas: {} });
+    preencherFormulario({
+        nome: "", periodo: "todos", anoInicio: "", anoFim: "", generos: [], caracteristicas: {},
+        dashboard: dashboardPadrao(), filtrosDashboard: {}
+    });
     mostrarFormulario("Nova Análise");
 }
 
@@ -191,6 +251,9 @@ function editarAnalise(id) {
 
 function preencherFormulario(analise) {
     document.getElementById("nome").value = analise.nome;
+
+    escolherDashboard(analise.dashboard || "produtor", true);
+    preencherFiltrosDashboard(analise.filtrosDashboard || {});
 
     escolherPeriodo(analise.periodo);
     if (analise.periodo == "personalizado") {
@@ -240,6 +303,123 @@ function escolherPeriodo(novoPeriodo) {
     }
 
     atualizarContador();
+}
+
+function escolherDashboard(novoDashboard, semContar) {
+    let trocou = novoDashboard != dashboard;
+    dashboard = novoDashboard;
+
+    let chips = document.querySelectorAll("#chips-dashboard .chip");
+    for (let i = 0; i < chips.length; i++) {
+        chips[i].hidden = !permissoes.criaveis.includes(chips[i].dataset.dashboard);
+        chips[i].classList.toggle("ativo", chips[i].dataset.dashboard == dashboard);
+    }
+
+    document.getElementById("campo-dashboard").hidden = permissoes.criaveis.length < 2;
+    document.getElementById("secao-produtor").hidden = dashboard != "produtor";
+
+    let temFiltrosProprios = !!opcoesDashboard[dashboard];
+    document.getElementById("secao-filtros-dashboard").hidden = !temFiltrosProprios;
+    document.getElementById("titulo-filtros-dashboard").innerHTML = TITULOS_FILTROS[dashboard] || "";
+
+    if (trocou || !document.getElementById("filtros-dashboard").innerHTML) {
+        desenharFiltrosDashboard();
+        preencherFiltrosDashboard({});
+    }
+
+    if (!semContar) atualizarContador();
+}
+
+const TITULOS_FILTROS = {
+    gravadora: "Lançamento e desempenho",
+    marketing: "Divulgação e engajamento"
+};
+
+function opcoesAtuais() {
+    return opcoesDashboard[dashboard] || {};
+}
+
+function desenharFiltrosDashboard() {
+    let opcoes = opcoesAtuais();
+    let html = "";
+
+    for (let chave in opcoes) {
+        let opcao = opcoes[chave];
+
+        html += '<div class="campo">';
+        html += '<span class="rotulo">' + escapar(opcao.rotulo) + (opcao.multiplo ? ' <small>(escolha um ou mais)</small>' : '') + '</span>';
+        html += '<div class="chips" data-filtro="' + chave + '">';
+        for (let i = 0; i < opcao.valores.length; i++) {
+            let v = opcao.valores[i];
+            html += '<button type="button" class="chip" data-valor="' + escapar(v.valor) + '" onclick="trocarFiltroDashboard(\'' + chave + '\', this)">' + escapar(v.rotulo) + '</button>';
+        }
+        html += '</div>';
+        html += '</div>';
+    }
+
+    document.getElementById("filtros-dashboard").innerHTML = html;
+}
+
+function trocarFiltroDashboard(chave, botao) {
+    if (opcoesAtuais()[chave].multiplo) {
+        botao.classList.toggle("ativo");
+    } else {
+        let chips = document.querySelectorAll('#filtros-dashboard [data-filtro="' + chave + '"] .chip');
+        for (let i = 0; i < chips.length; i++) {
+            chips[i].classList.toggle("ativo", chips[i] == botao);
+        }
+    }
+    atualizarContador();
+}
+
+function preencherFiltrosDashboard(filtros) {
+    let opcoes = opcoesAtuais();
+
+    for (let chave in opcoes) {
+        let opcao = opcoes[chave];
+        let escolhido = filtros[chave];
+        let chips = document.querySelectorAll('#filtros-dashboard [data-filtro="' + chave + '"] .chip');
+
+        for (let i = 0; i < chips.length; i++) {
+            let valor = chips[i].dataset.valor;
+            let ativo;
+            if (opcao.multiplo) {
+                ativo = Array.isArray(escolhido) && escolhido.map(String).includes(valor);
+            } else if (escolhido == null) {
+                ativo = i == 0;
+            } else {
+                ativo = String(escolhido) == valor;
+            }
+            chips[i].classList.toggle("ativo", ativo);
+        }
+    }
+}
+
+function limparFiltrosDashboard() {
+    preencherFiltrosDashboard({});
+    atualizarContador();
+}
+
+function filtrosDashboardEscolhidos() {
+    let opcoes = opcoesAtuais();
+    let filtros = {};
+
+    for (let chave in opcoes) {
+        let opcao = opcoes[chave];
+        let ativos = document.querySelectorAll('#filtros-dashboard [data-filtro="' + chave + '"] .chip.ativo');
+        let valores = [];
+        for (let i = 0; i < ativos.length; i++) {
+            valores.push(ativos[i].dataset.valor);
+        }
+
+        if (opcao.multiplo) {
+            if (valores.length > 0 && valores.length < opcao.valores.length) filtros[chave] = valores;
+        } else if (valores.length && valores[0] != String(opcao.valores[0].valor)) {
+            filtros[chave] = valores[0];
+        }
+    }
+
+    return filtros;
 }
 
 function trocarGenero(botao) {
@@ -363,13 +543,16 @@ function lerFormulario() {
         anoInicio: Number(document.getElementById("ano-inicio").value),
         anoFim: Number(document.getElementById("ano-fim").value),
         generos: generosMarcados(),
-        caracteristicas: faixasEscolhidas()
+        dashboard: dashboard,
+        caracteristicas: dashboard == "produtor" ? faixasEscolhidas() : {},
+        filtrosDashboard: opcoesDashboard[dashboard] ? filtrosDashboardEscolhidos() : {}
     };
 }
 
 function atualizarContador() {
     let analise = lerFormulario();
-    let semFiltro = analise.periodo == "todos" && analise.generos.length == 0 && Object.keys(analise.caracteristicas).length == 0;
+    let semFiltro = analise.periodo == "todos" && analise.generos.length == 0 &&
+        Object.keys(analise.caracteristicas).length == 0 && Object.keys(analise.filtrosDashboard).length == 0;
 
     if (semFiltro) {
         document.getElementById("contador-rotulo").innerHTML = "Músicas na base (sem filtros)";
@@ -397,11 +580,6 @@ async function salvar(evento) {
     evento.preventDefault();
 
     let analise = lerFormulario();
-
-    if (analise.generos.length == 0) {
-        mostrarMensagem("Selecione pelo menos um gênero.", "erro");
-        return;
-    }
 
     if (analise.nome.length < 3) {
         mostrarMensagem("Dê um nome à análise (mínimo de 3 caracteres).", "erro");
@@ -484,6 +662,8 @@ async function iniciarPagina() {
             caracteristicas.push({ chave: chave, nome: c.rotulo, min: c.min, max: c.max, passo: c.passo, casas: c.casas });
         }
         generos = await chamarApi("/metricas/generos");
+        opcoesDashboard = await chamarApi("/metricas/filtros-dashboard");
+        permissoes = await chamarApi("/metricas/permissoes/" + idFuncionario());
     } catch (erro) {
         document.getElementById("lista-analises").innerHTML =
             '<div class="vazio"><p>Não foi possível carregar os filtros: ' + escapar(erro.message) + '</p></div>';
@@ -492,5 +672,6 @@ async function iniciarPagina() {
 
     desenharGeneros();
     desenharSliders();
+    document.getElementById("aba-nova").hidden = !podeCriar();
     await carregarAnalises();
 }

@@ -1,10 +1,19 @@
 var database = require("../database/config");
-var CARACTERISTICAS = require("./caracteristicas").CARACTERISTICAS;
+var CARACTERISTICAS = require("../filtros/caracteristicas").CARACTERISTICAS;
+
+var FILTROS_POR_DASHBOARD = {
+    gravadora: require("../filtros/filtrosGravadora"),
+    marketing: require("../filtros/filtrosMarketing")
+};
 
 var CAMPOS = `
     md.id, md.nome, md.periodo, md.anoInicio, md.anoFim,
-    md.fkGenero, g.nome AS genero, g.nome AS generos,
-    md.caracteristicas, md.totalMusicas, md.dataCriacao
+    (SELECT GROUP_CONCAT(g.nome ORDER BY g.nome SEPARATOR ',')
+       FROM metricaDashGenero mdg
+       JOIN genero g ON g.id = mdg.fkGenero
+      WHERE mdg.fkMetricaDash = md.id) AS generos,
+    md.caracteristicas, md.totalMusicas, md.dataCriacao,
+    md.dashboard, md.filtrosDashboard
 `;
 
 var ORDENACOES = {
@@ -14,28 +23,39 @@ var ORDENACOES = {
     musicas: "md.totalMusicas DESC"
 };
 
-function listar(idFuncionario, busca, ordem) {
+function listar(idFuncionario, busca, ordem, dashboards) {
     var ordenarPor = ORDENACOES[ordem] || ORDENACOES.recentes;
 
     var instrucaoSql = `
         SELECT ${CAMPOS}
         FROM metricaDash md
-        INNER JOIN genero g ON g.id = md.fkGenero
-        WHERE md.fkFuncionario = ? AND md.nome LIKE ?
+        WHERE md.fkFuncionario = ? AND md.nome LIKE ? AND md.dashboard IN (?)
         ORDER BY ${ordenarPor};
     `;
 
     return database.executar(instrucaoSql, [
         idFuncionario,
-        "%" + (busca || "") + "%"
+        "%" + (busca || "") + "%",
+        dashboards
     ]);
+}
+
+function cargoDoFuncionario(idFuncionario) {
+    var instrucaoSql = `
+        SELECT fkCargo
+        FROM funcionario
+        WHERE id = ?;
+    `;
+
+    return database.executar(instrucaoSql, [idFuncionario]).then(function (linhas) {
+        return linhas.length ? Number(linhas[0].fkCargo) : null;
+    });
 }
 
 function buscarPorId(id, idFuncionario) {
     var instrucaoSql = `
         SELECT ${CAMPOS}
         FROM metricaDash md
-        INNER JOIN genero g ON g.id = md.fkGenero
         WHERE md.id = ? AND md.fkFuncionario = ?;
     `;
 
@@ -45,20 +65,32 @@ function buscarPorId(id, idFuncionario) {
 function cadastrar(a, idFuncionario) {
     var instrucaoSql = `
         INSERT INTO metricaDash
-            (nome, periodo, anoInicio, anoFim, fkGenero, caracteristicas, totalMusicas, fkFuncionario)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+            (nome, periodo, anoInicio, anoFim, caracteristicas, totalMusicas, fkFuncionario,
+             dashboard, filtrosDashboard)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
     `;
 
-    return database.executar(instrucaoSql, [
-        a.nome,
-        a.periodo,
-        a.anoInicio,
-        a.anoFim,
-        a.fkGenero,
-        JSON.stringify(a.caracteristicas),
-        a.totalMusicas,
-        idFuncionario
-    ]);
+    var consultas = [{
+        instrucao: instrucaoSql,
+        valores: [
+            a.nome,
+            a.periodo,
+            a.anoInicio,
+            a.anoFim,
+            JSON.stringify(a.caracteristicas),
+            a.totalMusicas,
+            idFuncionario,
+            a.dashboard,
+            JSON.stringify(a.filtrosDashboard || {})
+        ]
+    }];
+
+    var consultaGeneros = inserirGeneros(a.generos, null);
+    if (consultaGeneros) consultas.push(consultaGeneros);
+
+    return database.executarTransacao(consultas).then(function (resultados) {
+        return resultados[0];
+    });
 }
 
 function atualizar(id, a, idFuncionario) {
@@ -68,9 +100,10 @@ function atualizar(id, a, idFuncionario) {
             periodo = ?,
             anoInicio = ?,
             anoFim = ?,
-            fkGenero = ?,
             caracteristicas = ?,
-            totalMusicas = ?
+            totalMusicas = ?,
+            dashboard = ?,
+            filtrosDashboard = ?
         WHERE id = ? AND fkFuncionario = ?;
     `;
 
@@ -79,14 +112,35 @@ function atualizar(id, a, idFuncionario) {
         a.periodo,
         a.anoInicio,
         a.anoFim,
-        a.fkGenero,
         JSON.stringify(a.caracteristicas),
         a.totalMusicas,
+        a.dashboard,
+        JSON.stringify(a.filtrosDashboard || {}),
         id,
         idFuncionario
     ];
 
-    return database.executar(instrucaoSql, valores);
+    var consultas = [{
+        instrucao: "SELECT id FROM metricaDash WHERE id = ? AND fkFuncionario = ? FOR UPDATE;",
+        valores: [id, idFuncionario],
+        pararSe: function (linhas) {
+            return linhas.length === 0;
+        }
+    }, {
+        instrucao: instrucaoSql,
+        valores: valores
+    }, {
+        instrucao: "DELETE FROM metricaDashGenero WHERE fkMetricaDash = ?;",
+        valores: [id]
+    }];
+
+    var consultaGeneros = inserirGeneros(a.generos, id);
+    if (consultaGeneros) consultas.push(consultaGeneros);
+
+    return database.executarTransacao(consultas).then(function (resultados) {
+        if (resultados[0].length === 0) return { affectedRows: 0 };
+        return Object.assign({}, resultados[1], { affectedRows: 1 });
+    });
 }
 
 function excluir(id, idFuncionario) {
@@ -114,6 +168,29 @@ function listarGeneros() {
     return database.executar(instrucaoSql);
 }
 
+function inserirGeneros(generos, idMetrica) {
+    if (!generos || generos.length === 0) return null;
+
+    var valores = [];
+    var referencias = generos.map(function (genero) {
+        if (idMetrica === null) {
+            valores.push(genero);
+            return "(LAST_INSERT_ID(), (SELECT id FROM genero WHERE nome = ?))";
+        }
+
+        valores.push(idMetrica, genero);
+        return "(?, (SELECT id FROM genero WHERE nome = ?))";
+    });
+
+    return {
+        instrucao: `
+            INSERT INTO metricaDashGenero (fkMetricaDash, fkGenero)
+            VALUES ${referencias.join(", ")};
+        `,
+        valores: valores
+    };
+}
+
 function montarFiltro(filtros) {
     var condicoes = [];
     var valores = [];
@@ -137,9 +214,51 @@ function montarFiltro(filtros) {
         valores.push(filtros.anoInicio, filtros.anoFim);
     }
 
+    var filtrosProprios = FILTROS_POR_DASHBOARD[filtros.dashboard];
+
+    if (filtrosProprios) {
+        var extras = filtrosProprios.condicoes(filtros.filtrosDashboard);
+        condicoes = condicoes.concat(extras.lista);
+        valores = valores.concat(extras.valores);
+    }
+
     return {
         where: condicoes.length ? "WHERE " + condicoes.join(" AND ") : "",
         valores: valores
+    };
+}
+
+function baseDaAnalise(analise) {
+    var semFiltro = {
+        cte: "",
+        valores: [],
+        em: function () { return ""; },
+        video: function () { return ""; }
+    };
+
+    if (!analise) return semFiltro;
+
+    var filtro = montarFiltro(analise);
+    if (!filtro.where) return semFiltro;
+
+    var filtrosProprios = FILTROS_POR_DASHBOARD[analise.dashboard];
+
+    return {
+        cte: `
+            WITH base AS (
+                SELECT DISTINCT m.id
+                FROM spotifyBD s
+                JOIN musicaBD m ON m.id = s.fkMusicaBD
+                LEFT JOIN genero g ON g.id = m.fkGenero
+                ${filtro.where}
+            )`,
+        valores: filtro.valores,
+        em: function (coluna) {
+            return ` AND ${coluna} IN (SELECT id FROM base)`;
+        },
+        video: function (apelido) {
+            return filtrosProprios ? filtrosProprios.condicoesVideo(analise.filtrosDashboard, apelido) : "";
+        }
     };
 }
 
@@ -207,5 +326,9 @@ module.exports = {
     excluir,
     listarGeneros,
     contarMusicas,
-    listarMusicasFiltradas
+    listarMusicasFiltradas,
+    montarFiltro,
+    cargoDoFuncionario,
+    baseDaAnalise,
+    FILTROS_POR_DASHBOARD
 };
