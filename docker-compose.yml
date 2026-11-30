@@ -43,12 +43,15 @@ services:
     image: img-java
     restart: always
     environment:
+      LOG_URL: http://ContainerJava:8081/log
       DB_HOST: mysql
       DB_PORT: 3306
       DB_DATABASE: beatwise
       DB_URL: jdbc:mysql://mysql:3306/beatwise
       DB_USER: root
       DB_PASSWORD: beatwise05
+      EMAIL: ${EMAIL}
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD}
     depends_on:
       mysql:
         condition: service_healthy

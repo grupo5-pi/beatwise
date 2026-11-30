@@ -173,15 +173,13 @@ CREATE TABLE metricaDash (
   periodo VARCHAR(20) NOT NULL DEFAULT 'todos',
   anoInicio INT NULL,
   anoFim INT NULL,
-  fkGenero INT NOT NULL,
   caracteristicas TEXT NULL,
   totalMusicas INT NOT NULL DEFAULT 0,
   dataCriacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   fkFuncionario INT NOT NULL,
   dashboard VARCHAR(20) NOT NULL,
   filtrosDashboard TEXT NULL,
-  CONSTRAINT fk_metricaDash_funcionario1 FOREIGN KEY (fkFuncionario) REFERENCES funcionario (id) ON DELETE CASCADE,
-  CONSTRAINT fk_metricaDash_genero1 FOREIGN KEY (fkGenero) REFERENCES genero (id)
+  CONSTRAINT fk_metricaDash_funcionario1 FOREIGN KEY (fkFuncionario) REFERENCES funcionario (id) ON DELETE CASCADE
 );
 
 CREATE TABLE metricaDashGenero (
