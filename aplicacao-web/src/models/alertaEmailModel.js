@@ -5,6 +5,26 @@ var HORA_DO_ENVIO = 8;
 
 var COLUNA_DA_METRICA = { views: "visualizacoes", curtidas: "curtidas", streams: "streams" };
 
+var DOMINIOS_DE_TESTE = ["beatwise.com"];
+
+function emailDeTeste(email) {
+    var dominio = String(email).split("@").pop().trim().toLowerCase();
+    return DOMINIOS_DE_TESTE.indexOf(dominio) >= 0;
+}
+
+async function preferenciasDe(idFuncionario) {
+    var instrucaoSql = `
+        SELECT na.aumentos, na.quedas, na.visualizacoes, na.curtidas, na.streams
+        FROM notificacao_alertas na
+        JOIN notificacao n ON n.id = na.fkNotificacao
+        WHERE n.fkFuncionario = ?
+        ORDER BY na.id DESC
+        LIMIT 1;
+    `;
+    var linhas = await database.executar(instrucaoSql, [idFuncionario]);
+    return linhas.length > 0 ? linhas[0] : null;
+}
+
 async function destinatarios() {
     var instrucaoSql = `
         SELECT na.id AS idAlertas, f.id, f.email,
@@ -80,6 +100,11 @@ async function enfileirarAlertas(variacoes) {
     var enfileirados = 0;
 
     for (var i = 0; i < lista.length; i++) {
+        if (emailDeTeste(lista[i].email)) {
+            console.log("E-mail de alerta NÃO enviado para " + lista[i].email + " (endereço de teste, sem caixa de entrada)");
+            continue;
+        }
+
         var meus = alertasDaPessoa(variacoes, lista[i]);
         if (meus.length == 0) continue;
 
@@ -92,4 +117,4 @@ async function enfileirarAlertas(variacoes) {
     return enfileirados;
 }
 
-module.exports = { enfileirarAlertas, alertasDaPessoa, quandoEnviar };
+module.exports = { enfileirarAlertas, alertasDaPessoa, quandoEnviar, preferenciasDe, emailDeTeste };

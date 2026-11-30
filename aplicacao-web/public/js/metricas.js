@@ -275,7 +275,8 @@ function faixasEscolhidas() {
 function desenharGeneros() {
     let html = "";
     for (let i = 0; i < generos.length; i++) {
-        let g = escapar(generos[i].genero);
+        let nomeBruto = generos[i].genero || generos[i].nome;
+        let g = escapar(nomeBruto);
         html += '<button type="button" class="chip" data-genero="' + g + '" onclick="trocarGenero(this)">' + g + '</button>';
     }
 
@@ -396,6 +397,11 @@ async function salvar(evento) {
     evento.preventDefault();
 
     let analise = lerFormulario();
+
+    if (analise.generos.length == 0) {
+        mostrarMensagem("Selecione pelo menos um gênero.", "erro");
+        return;
+    }
 
     if (analise.nome.length < 3) {
         mostrarMensagem("Dê um nome à análise (mínimo de 3 caracteres).", "erro");

@@ -16,6 +16,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="./js/alertasDashboard.js"></script>  
 </head>
 
 <body class="dash-marketing bw"
@@ -152,14 +153,16 @@
         }
 
         function carregarAlertas(dados) {
-            fetch('/dashboardProdutor/atualizacao').then(function (resposta) {
+            let id = sessionStorage.getItem('ID_FUNCIONARIO');
+
+            fetch('/dashboardProdutor/atualizacao?idFuncionario=' + encodeURIComponent(id)).then(function (resposta) {
                 if (!resposta.ok) {
                     throw new Error('Erro ao verificar a atualização');
                 }
                 return resposta.json();
             }).then(function (info) {
                 if (info.atualizou) {
-                    montarAlertas(dados);
+                    montarAlertas(dados, info.preferencias);
                 } else {
                     lista_alertas.innerHTML = '';
                 }
@@ -169,7 +172,7 @@
             });
         }
 
-        function montarAlertas(dados) {
+        function montarAlertas(dados, preferencias) {
             dadosAlertas = [];
 
             // Alerta positivo: engajamento acima da média da base (likes ÷ views)
@@ -194,19 +197,17 @@
                 dadosAlertas.push({ tipo: 'negativo', texto: texto });
             }
 
-            // Renderização
-            lista_alertas.innerHTML = '';
-
-            for (let i = 0; i < dadosAlertas.length; i++) {
-                let tipo = dadosAlertas[i].tipo;
-                let icone = tipo == 'positivo' ? '✓' : '✗';
-
-                lista_alertas.innerHTML += `
-            <div class="dash-alerta dash-alerta-${tipo}">
-                <span class="dash-alerta-icone">${icone}</span>
-                <span>${dadosAlertas[i].texto}</span>
-            </div>`;
+            if (preferencias) {
+                dadosAlertas = dadosAlertas.filter(function (alerta) {
+                    if (alerta.tipo == 'positivo') {
+                        return preferencias.aumentos && preferencias.curtidas;
+                    }
+                    return preferencias.quedas && (preferencias.visualizacoes || preferencias.streams);
+                });
             }
+
+            // MUDOU: desenhado por alertasDashboard.js, com o botão X para dispensar
+            mostrarAlertasComX(dadosAlertas, lista_alertas);
         }
 
         function carregarKpis(dados) {
@@ -259,7 +260,7 @@
                 kpis.innerHTML += `
             <div class="kpi">
                 <span class="kpi-titulo">${k.titulo}</span>
-                <span class="kpi-valor">${k.dado} <span class="kpi-seta ${classe}">${seta}</span></span>
+                <span class="kpi-valor"><span class="kpi-valor-texto" title="${String(k.dado).replace(/"/g, '&quot;')}">${k.dado}</span><span class="kpi-seta ${classe}">${seta}</span></span>
                 <span class="kpi-descricao">${k.descricao}</span>
             </div>`;
             }
@@ -465,7 +466,7 @@
                     ctx.font = 'bold 22px Arial';
                     ctx.fillText(formatarViews(mediaGeral), x, y - 8);
                     ctx.fillStyle = '#C4B5FD';
-                    ctx.font = '11px Arial';
+                    ctx.font = '14px Arial';  
                     ctx.fillText('média/música', x, y + 14);
                     ctx.restore();
                 }
