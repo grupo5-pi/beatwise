@@ -455,7 +455,8 @@ function faixasEscolhidas() {
 function desenharGeneros() {
     let html = "";
     for (let i = 0; i < generos.length; i++) {
-        let g = escapar(generos[i].genero);
+        let nomeBruto = generos[i].genero || generos[i].nome;
+        let g = escapar(nomeBruto);
         html += '<button type="button" class="chip" data-genero="' + g + '" onclick="trocarGenero(this)">' + g + '</button>';
     }
 

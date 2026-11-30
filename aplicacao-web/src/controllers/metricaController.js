@@ -42,7 +42,14 @@ async function analiseVisivel(id, idFuncionario) {
 
 async function generosDisponiveis() {
     var linhas = await model.listarGeneros();
-    return linhas.map(function (l) { return l.genero; });
+    var nomes = [];
+    for (var i = 0; i < linhas.length; i++) {
+        var nomeGenero = linhas[i].genero || linhas[i].nome;
+        if (nomeGenero) {
+            nomes.push(nomeGenero);
+        }
+    }
+    return nomes;
 }
 
 function lerFiltros(body, generosValidos) {
