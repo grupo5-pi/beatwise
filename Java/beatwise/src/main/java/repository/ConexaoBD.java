@@ -9,12 +9,12 @@ public class ConexaoBD {
     private final JdbcTemplate jdbcTemplate;
     private final BasicDataSource basicDataSource;
 
-    Dotenv env = Dotenv.load();
+    Dotenv env = Dotenv.configure().ignoreIfMissing().load();
 
     public ConexaoBD() {
         BasicDataSource basicDataSource = new BasicDataSource();
         basicDataSource.setDriverClassName("com.mysql.cj.jdbc.Driver");
-        basicDataSource.setUrl("jdbc:mysql://localhost:3306/beatwise");
+        basicDataSource.setUrl(env.get("DB_URL", "jdbc:mysql://localhost:3306/beatwise"));
         basicDataSource.setUsername(env.get("DB_USER"));
         basicDataSource.setPassword(env.get("DB_PASSWORD"));
 
