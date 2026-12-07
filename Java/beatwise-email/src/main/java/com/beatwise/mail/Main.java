@@ -9,6 +9,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
+import logs.LogServidor;
+
 public class Main {
 
     public static void main(String[] args) {
@@ -27,6 +29,12 @@ public class Main {
         EmailDao dao = new EmailDao();
 
         verificarBanco();
+
+        try {
+            LogServidor.main(new String[0]);
+        } catch (Exception erro) {
+            log("Não foi possível iniciar o servidor de logs: " + erro.getMessage());
+        }
 
         ScheduledExecutorService agendador = Executors.newSingleThreadScheduledExecutor();
         Runtime.getRuntime().addShutdownHook(new Thread(agendador::shutdown));
