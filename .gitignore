@@ -1,7 +1,6 @@
-# A linha abaixo determina que o diretório node_modules não será enviado ao repositório remoto
-node_modules
-package-lock.json
+# NUNCA enviar o .env ao Git: ele guarda a senha do e-mail e a do banco
 .env
-.env.dev
-
-.github
+target/
+out/
+.idea/
+*.iml

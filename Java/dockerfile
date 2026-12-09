@@ -1,0 +1,17 @@
+FROM maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /src
+COPY beatwise/pom.xml beatwise/pom.xml
+COPY beatwise/src beatwise/src
+COPY beatwise-email/pom.xml beatwise-email/pom.xml
+COPY beatwise-email/src beatwise-email/src
+
+RUN mvn -q -f beatwise/pom.xml clean install -DskipTests \
+ && mvn -q -f beatwise-email/pom.xml clean package -DskipTests
+
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+COPY --from=build /src/beatwise-email/target/beatwise-email.jar .
+COPY --from=build /src/beatwise/target/leitura-arquivos-excel-1.0-SNAPSHOT-jar-with-dependencies.jar ./beatwise.jar
+
+ENV JAVA_OPTS="-Xmx256m"
+CMD ["sh", "-c", "exec java $JAVA_OPTS -jar beatwise-email.jar"]
