@@ -25,7 +25,7 @@ let dadosBpmFaixa = {
 
 
 let dadosRadar = {
-    genero: 'Todos os gêneros',
+    genero: 'Pop',
     rotulos: ['BPM', 'Tonalidade', 'Energia', 'Valência', 'Dançabilidade'],
     valores: [],
     valoresReais: [],
@@ -439,6 +439,24 @@ function montarGraficoRadar() {
     })
 }
 
+const GENERO_PADRAO_RADAR = 'Pop';
+
+function montarQueryRadar() {
+    let query = montarQueryMetrica();
+
+    if (query.indexOf('generos=') != -1) {
+        return query;
+    }
+
+    let parametro = 'generos=' + encodeURIComponent(GENERO_PADRAO_RADAR);
+
+    if (query == '') {
+        return '?' + parametro;
+    }
+
+    return query + '&' + parametro;
+}
+
 function carregarRadar() {
     let metrica = lerMetricaSessao();
     let textoMetrica = '';
@@ -447,7 +465,7 @@ function carregarRadar() {
         textoMetrica = ' | Métrica aplicada: ' + metrica.nome;
     }
 
-    fetch('/dashboardProdutor/radar' + montarQueryMetrica()).then(function (resposta) {
+    fetch('/dashboardProdutor/radar' + montarQueryRadar()).then(function (resposta) {
         if (!resposta.ok) {
             throw new Error('Erro ao carregar o radar');
         }
