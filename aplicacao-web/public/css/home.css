@@ -334,6 +334,76 @@ h1 {
 
 /* Responsividade */
 @media (max-width: 600px) {
+    /* ===== Navbar mobile ===== */
+  header {
+    align-items: center;
+    height: 90px;
+    padding: 0 20px 0 10px;
+    gap: 10px;
+  }
+
+  .logo-header {
+    width: 70px;
+    height: 70px;
+    object-fit: contain;
+  }
+
+  .hamburger {
+    display: flex;
+    margin: 0;
+    flex-shrink: 0;
+  }
+
+  .button-login-desktop {
+    display: none;
+  }
+
+  .login-item {
+    display: flex;
+    justify-content: center;
+  }
+
+  header ul {
+    position: fixed;
+    top: 90px;
+    left: 0;
+    width: 100%;
+    max-height: 0;
+    overflow: hidden;
+    flex-direction: column;
+    justify-content: flex-start;
+    background-color: black;
+    transition: max-height 0.4s ease-in-out;
+  }
+
+  .menu-toggle:checked ~ ul {
+    max-height: 420px;
+    border-bottom: 3px solid var(--roxo-escuro);
+  }
+
+  header ul li {
+    width: 100%;
+    padding: 16px 0;
+  }
+
+  header ul li a {
+    width: auto;
+    font-size: 18px;
+  }
+
+  /* hambúrguer vira "X" quando o menu está aberto */
+  .menu-toggle:checked ~ .hamburger span:nth-child(1) {
+    transform: translateY(8.5px) rotate(45deg);
+  }
+
+  .menu-toggle:checked ~ .hamburger span:nth-child(2) {
+    opacity: 0;
+  }
+
+  .menu-toggle:checked ~ .hamburger span:nth-child(3) {
+    transform: translateY(-8.5px) rotate(-45deg);
+  }
+  
   h1 {
     font-size: 28px;
   }
